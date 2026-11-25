@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 
 # Проверка всех операций сервиса (успешные и ошибочные сценарии).
-# Сначала запустить сервер: .tools/mvn.cmd -f dz_1/pom.xml exec:java
-# Затем: bash requests.sh
+# Сначала собрать и запустить сервер:
+#   .tools/mvn.cmd -f dz_1/pom.xml compile exec:java
+# Затем в другом окне: bash requests.sh
 
 BASE=${BASE:-http://localhost:8080}
 JSON="Content-Type: application/json"
