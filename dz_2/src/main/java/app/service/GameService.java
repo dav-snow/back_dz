@@ -6,6 +6,7 @@ import app.domain.GameException;
 import app.domain.GameItem;
 import app.domain.ItemKind;
 import app.domain.ItemRarity;
+import app.domain.Slot;
 import app.repository.CharacterRepository;
 import app.repository.ItemRepository;
 import org.springframework.stereotype.Service;
@@ -17,6 +18,9 @@ import java.util.UUID;
 /**
  * Предметная логика сервиса. Про HTTP ничего не знает,
  * зависимости (хранилища) приходят через конструктор — это и есть DI.
+ *
+ * Методы, меняющие состояние, синхронизированы: сервис — синглтон,
+ * а Tomcat дергает его из нескольких потоков.
  */
 @Service
 public class GameService {
@@ -47,7 +51,7 @@ public class GameService {
                 .orElseThrow(() -> GameException.notFound("Персонаж не найден: " + id));
     }
 
-    public Character createCharacter(String name, String kindValue) {
+    public synchronized Character createCharacter(String name, String kindValue) {
         String checkedName = checkName(name, "name");
         CharacterKind kind = parseCharacterKind(kindValue);
         Character character = new Character(UUID.randomUUID().toString(), checkedName, kind);
@@ -55,7 +59,7 @@ public class GameService {
         return character;
     }
 
-    public Character updateCharacter(String id, String name, String kindValue) {
+    public synchronized Character updateCharacter(String id, String name, String kindValue) {
         Character character = getCharacter(id);
         String checkedName = checkName(name, "name");
         CharacterKind newKind = parseCharacterKind(kindValue);
@@ -73,7 +77,7 @@ public class GameService {
         return character;
     }
 
-    public void deleteCharacter(String id) {
+    public synchronized void deleteCharacter(String id) {
         Character character = getCharacter(id);
         for (String itemId : character.getEquipped().values()) {
             items.findById(itemId).ifPresent(GameItem::unequip);
@@ -81,9 +85,86 @@ public class GameService {
         characters.deleteById(id);
     }
 
+    // ------------------------------------------------------- предметные операции
+
+    public synchronized Character equip(String characterId, String itemId) {
+        if (itemId == null || itemId.isBlank()) {
+            throw GameException.badRequest("Поле itemId обязательно");
+        }
+        Character character = getCharacter(characterId);
+        GameItem item = getItem(itemId);
+
+        if (item.getEquippedBy() != null) {
+            throw GameException.conflict("Предмет уже экипирован другим персонажем");
+        }
+        if (item.getKind().getSlot() == null) {
+            throw GameException.conflict("Зелья нельзя экипировать");
+        }
+        if (!character.getKind().canUse(item.getKind())) {
+            throw GameException.conflict("Класс " + character.getKind() + " не может использовать " + item.getKind());
+        }
+        Slot slot = item.getKind().getSlot();
+        if (character.getEquipped().containsKey(slot)) {
+            throw GameException.conflict("Слот " + slot.getWireName() + " уже занят");
+        }
+
+        character.equip(slot, item.getId());
+        item.equipTo(character.getId());
+        return character;
+    }
+
+    public synchronized Character unequip(String characterId, String slotValue) {
+        Character character = getCharacter(characterId);
+        Slot slot = Slot.byName(slotValue);
+        if (slot == null) {
+            throw GameException.badRequest("Неизвестный слот: " + slotValue);
+        }
+
+        String itemId = character.unequip(slot);
+        if (itemId == null) {
+            throw GameException.conflict("Слот " + slot.getWireName() + " пуст");
+        }
+        items.findById(itemId).ifPresent(GameItem::unequip);
+        return character;
+    }
+
+    public synchronized Character damage(String characterId, Integer amount) {
+        Character character = getCharacter(characterId);
+        if (amount == null) {
+            throw GameException.badRequest("Поле amount обязательно");
+        }
+        if (amount < 1 || amount > 1000) {
+            throw GameException.badRequest("amount должен быть от 1 до 1000");
+        }
+        if (character.getHp() == 0) {
+            throw GameException.conflict("Персонаж уже повержен");
+        }
+        character.takeDamage(amount);
+        return character;
+    }
+
+    public synchronized Character useItem(String characterId, String itemId) {
+        if (itemId == null || itemId.isBlank()) {
+            throw GameException.badRequest("Поле itemId обязательно");
+        }
+        Character character = getCharacter(characterId);
+        GameItem item = getItem(itemId);
+
+        if (item.getKind() != ItemKind.POTION) {
+            throw GameException.conflict("Это не зелье");
+        }
+        if (character.getHp() >= character.getMaxHp()) {
+            throw GameException.conflict("Здоровье уже полное");
+        }
+
+        character.heal(item.getPower());
+        items.deleteById(item.getId());
+        return character;
+    }
+
     // ------------------------------------------------------------------ предметы
 
-    public List<GameItem> listItems(String kindValue, String rarityValue) {
+    public List<GameItem> listItems(String kindValue, String rarityValue, Boolean free) {
         ItemKind kind = parseItemKindOrNull(kindValue);
         ItemRarity rarity = parseRarityOrNull(rarityValue);
         List<GameItem> result = new ArrayList<>();
@@ -92,6 +173,10 @@ public class GameService {
                 continue;
             }
             if (rarity != null && item.getRarity() != rarity) {
+                continue;
+            }
+            boolean isFree = item.getEquippedBy() == null;
+            if (free != null && free.booleanValue() != isFree) {
                 continue;
             }
             result.add(item);
@@ -104,7 +189,7 @@ public class GameService {
                 .orElseThrow(() -> GameException.notFound("Предмет не найден: " + id));
     }
 
-    public GameItem createItem(String name, String kindValue, String rarityValue, Integer power) {
+    public synchronized GameItem createItem(String name, String kindValue, String rarityValue, Integer power) {
         String checkedName = checkName(name, "name");
         ItemKind kind = parseItemKind(kindValue);
         ItemRarity rarity = parseRarity(rarityValue);
@@ -114,7 +199,7 @@ public class GameService {
         return item;
     }
 
-    public GameItem updateItem(String id, String name, String kindValue, String rarityValue, Integer power) {
+    public synchronized GameItem updateItem(String id, String name, String kindValue, String rarityValue, Integer power) {
         GameItem item = getItem(id);
         String checkedName = checkName(name, "name");
         ItemRarity rarity = parseRarity(rarityValue);
@@ -130,7 +215,7 @@ public class GameService {
         return item;
     }
 
-    public void deleteItem(String id) {
+    public synchronized void deleteItem(String id) {
         GameItem item = getItem(id);
         if (item.getEquippedBy() != null) {
             throw GameException.conflict("Нельзя удалить экипированный предмет");

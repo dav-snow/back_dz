@@ -3,6 +3,10 @@ package app.web;
 import app.domain.Character;
 import app.service.GameService;
 import app.web.dto.CharacterRequest;
+import app.web.dto.DamageRequest;
+import app.web.dto.ItemRefRequest;
+import app.web.dto.SlotRequest;
+import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -38,13 +42,13 @@ public class CharacterController {
     }
 
     @PostMapping
-    public ResponseEntity<Character> create(@RequestBody CharacterRequest body) {
+    public ResponseEntity<Character> create(@Valid @RequestBody CharacterRequest body) {
         Character character = service.createCharacter(body.name(), body.kind());
         return ResponseEntity.created(URI.create("/characters/" + character.getId())).body(character);
     }
 
     @PutMapping("/{id}")
-    public Character update(@PathVariable String id, @RequestBody CharacterRequest body) {
+    public Character update(@PathVariable String id, @Valid @RequestBody CharacterRequest body) {
         return service.updateCharacter(id, body.name(), body.kind());
     }
 
@@ -52,5 +56,27 @@ public class CharacterController {
     public ResponseEntity<Void> delete(@PathVariable String id) {
         service.deleteCharacter(id);
         return ResponseEntity.noContent().build();
+    }
+
+    // ------------------------------------------------------- предметные операции
+
+    @PostMapping("/{id}/equip")
+    public Character equip(@PathVariable String id, @Valid @RequestBody ItemRefRequest body) {
+        return service.equip(id, body.itemId());
+    }
+
+    @PostMapping("/{id}/unequip")
+    public Character unequip(@PathVariable String id, @Valid @RequestBody SlotRequest body) {
+        return service.unequip(id, body.slot());
+    }
+
+    @PostMapping("/{id}/use")
+    public Character use(@PathVariable String id, @Valid @RequestBody ItemRefRequest body) {
+        return service.useItem(id, body.itemId());
+    }
+
+    @PostMapping("/{id}/damage")
+    public Character damage(@PathVariable String id, @Valid @RequestBody DamageRequest body) {
+        return service.damage(id, body.amount());
     }
 }

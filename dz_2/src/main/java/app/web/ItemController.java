@@ -3,6 +3,7 @@ package app.web;
 import app.domain.GameItem;
 import app.service.GameService;
 import app.web.dto.ItemRequest;
+import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,8 +30,9 @@ public class ItemController {
 
     @GetMapping
     public List<GameItem> list(@RequestParam(required = false) String kind,
-                               @RequestParam(required = false) String rarity) {
-        return service.listItems(kind, rarity);
+                               @RequestParam(required = false) String rarity,
+                               @RequestParam(required = false) Boolean free) {
+        return service.listItems(kind, rarity, free);
     }
 
     @GetMapping("/{id}")
@@ -39,13 +41,13 @@ public class ItemController {
     }
 
     @PostMapping
-    public ResponseEntity<GameItem> create(@RequestBody ItemRequest body) {
+    public ResponseEntity<GameItem> create(@Valid @RequestBody ItemRequest body) {
         GameItem item = service.createItem(body.name(), body.kind(), body.rarity(), body.power());
         return ResponseEntity.created(URI.create("/items/" + item.getId())).body(item);
     }
 
     @PutMapping("/{id}")
-    public GameItem update(@PathVariable String id, @RequestBody ItemRequest body) {
+    public GameItem update(@PathVariable String id, @Valid @RequestBody ItemRequest body) {
         return service.updateItem(id, body.name(), body.kind(), body.rarity(), body.power());
     }
 
