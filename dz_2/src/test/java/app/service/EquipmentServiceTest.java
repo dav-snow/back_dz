@@ -281,4 +281,46 @@ class EquipmentServiceTest {
         assertEquals(1, busy.size());
         assertEquals(sword.getId(), busy.get(0).getId());
     }
+
+    @Test
+    void mageEquipsStaffAndRobe() {
+        GameItem staff = item("Посох", "STAFF", 12);
+        GameItem robe = item("Мантия", "ROBE", 5);
+
+        service.equip(mage.getId(), staff.getId());
+        service.equip(mage.getId(), robe.getId());
+
+        assertEquals(2, mage.getEquipped().size());
+        assertEquals(mage.getId(), staff.getEquippedBy());
+        assertEquals(mage.getId(), robe.getEquippedBy());
+    }
+
+    @Test
+    void filtersCanBeCombined() {
+        GameItem commonSword = item("Меч", "SWORD", 10);
+        GameItem rareSword = service.createItem("Меч 2", "SWORD", "RARE", 15);
+        GameItem rareStaff = service.createItem("Посох", "STAFF", "RARE", 12);
+
+        List<GameItem> rareSwords = service.listItems("SWORD", "RARE", null);
+
+        assertEquals(1, rareSwords.size());
+        assertEquals(rareSword.getId(), rareSwords.get(0).getId());
+        assertEquals(2, service.listItems(null, "RARE", null).size());
+        assertEquals(0, service.listItems("POTION", null, null).size());
+        assertEquals(3, service.listItems(null, null, null).size());
+        assertEquals(rareStaff.getId(), service.listItems("STAFF", "RARE", null).get(0).getId());
+        assertEquals(commonSword.getId(), service.listItems("SWORD", "COMMON", true).get(0).getId());
+    }
+
+    @Test
+    void potionForDeadCharacterRejected() {
+        GameItem potion = item("Зелье", "POTION", 40);
+        service.damage(warrior.getId(), 1000);
+
+        GameException e = assertThrows(GameException.class, () -> service.useItem(warrior.getId(), potion.getId()));
+
+        assertEquals(GameException.Type.CONFLICT, e.getType());
+        assertEquals(0, warrior.getHp());
+        assertNotNull(service.getItem(potion.getId()));
+    }
 }

@@ -148,6 +148,9 @@ public class GameService {
         if (item.getKind() != ItemKind.POTION) {
             throw GameException.conflict("Это не зелье");
         }
+        if (character.getHp() == 0) {
+            throw GameException.conflict("Персонаж повержен, зелье уже не поможет");
+        }
         if (character.getHp() >= character.getMaxHp()) {
             throw GameException.conflict("Здоровье уже полное");
         }

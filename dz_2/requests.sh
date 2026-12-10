@@ -141,6 +141,10 @@ curl -i -s -X DELETE "$BASE/items/$SWORD"
 section "удаление свободного предмета"
 curl -i -s -X DELETE "$BASE/items/$SWORD2"
 
+section "ошибка: зелье поверженному персонажу"
+curl -i -s -X POST "$BASE/characters/$MAGE/damage" -H "$JSON" -d '{"amount":1000}'
+curl -i -s -X POST "$BASE/characters/$MAGE/use" -H "$JSON" -d "{\"itemId\":\"$POTION3\"}"
+
 section "ошибка: персонаж не найден"
 curl -i -s "$BASE/characters/unknown-id"
 
