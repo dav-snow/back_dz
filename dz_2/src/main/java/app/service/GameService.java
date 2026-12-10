@@ -15,13 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-/**
- * Предметная логика сервиса. Про HTTP ничего не знает,
- * зависимости (хранилища) приходят через конструктор — это и есть DI.
- *
- * Методы, меняющие состояние, синхронизированы: сервис — синглтон,
- * а Tomcat дергает его из нескольких потоков.
- */
+// Вся предметная логика. Ничего про HTTP не знает, репозитории приходят в конструктор.
 @Service
 public class GameService {
 
@@ -32,8 +26,6 @@ public class GameService {
         this.characters = characters;
         this.items = items;
     }
-
-    // ---------------------------------------------------------------- персонажи
 
     public List<Character> listCharacters(String kindValue) {
         CharacterKind kind = parseCharacterKindOrNull(kindValue);
@@ -47,10 +39,15 @@ public class GameService {
     }
 
     public Character getCharacter(String id) {
-        return characters.findById(id)
-                .orElseThrow(() -> GameException.notFound("Персонаж не найден: " + id));
+        Character character = characters.findById(id).orElse(null);
+        if (character == null) {
+            throw GameException.notFound("Персонаж не найден: " + id);
+        }
+        return character;
     }
 
+    // Методы ниже меняют состояние, поэтому synchronized: сервис один на всё
+    // приложение, а Tomcat обрабатывает запросы параллельно.
     public synchronized Character createCharacter(String name, String kindValue) {
         String checkedName = checkName(name, "name");
         CharacterKind kind = parseCharacterKind(kindValue);
@@ -84,8 +81,6 @@ public class GameService {
         }
         characters.deleteById(id);
     }
-
-    // ------------------------------------------------------- предметные операции
 
     public synchronized Character equip(String characterId, String itemId) {
         if (itemId == null || itemId.isBlank()) {
@@ -162,8 +157,6 @@ public class GameService {
         return character;
     }
 
-    // ------------------------------------------------------------------ предметы
-
     public List<GameItem> listItems(String kindValue, String rarityValue, Boolean free) {
         ItemKind kind = parseItemKindOrNull(kindValue);
         ItemRarity rarity = parseRarityOrNull(rarityValue);
@@ -185,8 +178,11 @@ public class GameService {
     }
 
     public GameItem getItem(String id) {
-        return items.findById(id)
-                .orElseThrow(() -> GameException.notFound("Предмет не найден: " + id));
+        GameItem item = items.findById(id).orElse(null);
+        if (item == null) {
+            throw GameException.notFound("Предмет не найден: " + id);
+        }
+        return item;
     }
 
     public synchronized GameItem createItem(String name, String kindValue, String rarityValue, Integer power) {
@@ -205,6 +201,7 @@ public class GameService {
         ItemRarity rarity = parseRarity(rarityValue);
         int checkedPower = checkPower(power);
 
+        // Тип менять нельзя: от него зависят слот и совместимость с классом.
         if (kindValue != null && !kindValue.isBlank() && parseItemKind(kindValue) != item.getKind()) {
             throw GameException.badRequest("Тип предмета менять нельзя");
         }
@@ -222,8 +219,6 @@ public class GameService {
         }
         items.deleteById(id);
     }
-
-    // ----------------------------------------------------------------- проверки
 
     private String checkName(String value, String field) {
         if (value == null || value.isBlank()) {

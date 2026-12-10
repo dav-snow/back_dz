@@ -6,7 +6,6 @@ import app.domain.GameException;
 import app.repository.CharacterRepository;
 import app.repository.ItemRepository;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -17,9 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Тесты персонажей. Spring-контекст не поднимается: сервис создаётся вручную.
- */
+// Тесты CRUD персонажей. Spring не поднимаем, сервис создаём руками.
 class CharacterServiceTest {
 
     private GameService service;
@@ -30,19 +27,19 @@ class CharacterServiceTest {
     }
 
     @Test
-    @DisplayName("Создание персонажа: выдаётся id и здоровье по классу")
-    void createAssignsIdAndHp() {
+    void createCharacterSetsFields() {
         Character warrior = service.createCharacter("Артур", "WARRIOR");
         Character mage = service.createCharacter("Мерлин", "MAGE");
 
         assertNotNull(warrior.getId());
+        assertEquals("Артур", warrior.getName());
+        assertEquals(CharacterKind.WARRIOR, warrior.getKind());
         assertEquals(120, warrior.getHp());
         assertEquals(80, mage.getHp());
         assertFalse(warrior.getId().equals(mage.getId()));
     }
 
     @Test
-    @DisplayName("Создание персонажа: имя обрезается по краям, регистр класса не важен")
     void createTrimsNameAndAcceptsLowerCaseKind() {
         Character character = service.createCharacter("  Артур  ", "wArRiOr");
 
@@ -51,8 +48,7 @@ class CharacterServiceTest {
     }
 
     @Test
-    @DisplayName("Создание персонажа: пустое имя — ошибка 400")
-    void createRejectsBlankName() {
+    void createBlankNameRejected() {
         assertEquals(GameException.Type.BAD_REQUEST,
                 assertThrows(GameException.class, () -> service.createCharacter("   ", "MAGE")).getType());
         assertEquals(GameException.Type.BAD_REQUEST,
@@ -60,39 +56,35 @@ class CharacterServiceTest {
     }
 
     @Test
-    @DisplayName("Создание персонажа: имя длиннее 64 символов — ошибка")
-    void createRejectsTooLongName() {
+    void createTooLongNameRejected() {
         String longName = "я".repeat(65);
 
         GameException e = assertThrows(GameException.class, () -> service.createCharacter(longName, "MAGE"));
+
         assertEquals(GameException.Type.BAD_REQUEST, e.getType());
     }
 
     @Test
-    @DisplayName("Создание персонажа: неизвестный класс — ошибка")
-    void createRejectsUnknownKind() {
+    void createUnknownKindRejected() {
         assertThrows(GameException.class, () -> service.createCharacter("Робот", "ROBOT"));
         assertThrows(GameException.class, () -> service.createCharacter("Без класса", null));
     }
 
     @Test
-    @DisplayName("Получение персонажа по id")
-    void getReturnsCharacter() {
+    void getCharacterById() {
         Character created = service.createCharacter("Артур", "WARRIOR");
 
         assertEquals(created, service.getCharacter(created.getId()));
     }
 
     @Test
-    @DisplayName("Получение несуществующего персонажа — ошибка 404")
-    void getUnknownThrowsNotFound() {
+    void getUnknownCharacterRejected() {
         GameException e = assertThrows(GameException.class, () -> service.getCharacter("нет-такого"));
 
         assertEquals(GameException.Type.NOT_FOUND, e.getType());
     }
 
     @Test
-    @DisplayName("Список без фильтра возвращает всех")
     void listReturnsAll() {
         service.createCharacter("Артур", "WARRIOR");
         service.createCharacter("Мерлин", "MAGE");
@@ -101,27 +93,24 @@ class CharacterServiceTest {
     }
 
     @Test
-    @DisplayName("Фильтр по классу и пустой фильтр")
-    void listFiltersByKind() {
+    void listByKind() {
         service.createCharacter("Артур", "WARRIOR");
         service.createCharacter("Мерлин", "MAGE");
 
         List<Character> mages = service.listCharacters("mage");
+
         assertEquals(1, mages.size());
         assertEquals(CharacterKind.MAGE, mages.get(0).getKind());
-
         assertEquals(2, service.listCharacters("").size());
     }
 
     @Test
-    @DisplayName("Фильтр по неизвестному классу — ошибка")
-    void listRejectsUnknownKind() {
+    void listUnknownKindRejected() {
         assertThrows(GameException.class, () -> service.listCharacters("ROBOT"));
     }
 
     @Test
-    @DisplayName("Изменение персонажа: имя и класс")
-    void updateChangesFields() {
+    void updateNameAndKind() {
         Character character = service.createCharacter("Артур", "WARRIOR");
 
         Character updated = service.updateCharacter(character.getId(), "Мерлин", "MAGE");
@@ -131,10 +120,8 @@ class CharacterServiceTest {
     }
 
     @Test
-    @DisplayName("Смена класса понижает здоровье до нового максимума")
     void updateKindClampsHp() {
         Character character = service.createCharacter("Артур", "WARRIOR");
-        assertEquals(120, character.getHp());
 
         service.updateCharacter(character.getId(), "Артур", "MAGE");
 
@@ -143,7 +130,6 @@ class CharacterServiceTest {
     }
 
     @Test
-    @DisplayName("Смена класса на тот же не трогает здоровье")
     void updateSameKindKeepsHp() {
         Character character = service.createCharacter("Артур", "WARRIOR");
 
@@ -154,8 +140,7 @@ class CharacterServiceTest {
     }
 
     @Test
-    @DisplayName("Изменение несуществующего персонажа — ошибка 404")
-    void updateUnknownThrowsNotFound() {
+    void updateUnknownCharacterRejected() {
         GameException e = assertThrows(GameException.class,
                 () -> service.updateCharacter("нет-такого", "Имя", "MAGE"));
 
@@ -163,7 +148,6 @@ class CharacterServiceTest {
     }
 
     @Test
-    @DisplayName("Изменение с некорректными данными — ошибка 400")
     void updateValidatesFields() {
         Character character = service.createCharacter("Артур", "WARRIOR");
 
@@ -172,8 +156,7 @@ class CharacterServiceTest {
     }
 
     @Test
-    @DisplayName("Удаление персонажа")
-    void deleteRemovesCharacter() {
+    void deleteCharacter() {
         Character character = service.createCharacter("Артур", "WARRIOR");
 
         service.deleteCharacter(character.getId());
@@ -182,8 +165,7 @@ class CharacterServiceTest {
     }
 
     @Test
-    @DisplayName("Удаление несуществующего персонажа — ошибка 404")
-    void deleteUnknownThrowsNotFound() {
+    void deleteUnknownCharacterRejected() {
         GameException e = assertThrows(GameException.class, () -> service.deleteCharacter("нет-такого"));
 
         assertEquals(GameException.Type.NOT_FOUND, e.getType());

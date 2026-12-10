@@ -7,7 +7,6 @@ import app.domain.Slot;
 import app.repository.CharacterRepository;
 import app.repository.ItemRepository;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -18,10 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Тесты предметных операций: экипировка, урон, зелья, смена класса.
- * Spring-контекст не поднимается.
- */
+// Экипировка, урон, зелья и смена класса. Spring не поднимаем.
 class EquipmentServiceTest {
 
     private GameService service;
@@ -39,11 +35,8 @@ class EquipmentServiceTest {
         return service.createItem(name, kind, "COMMON", power);
     }
 
-    // ------------------------------------------------------------------ экипировка
-
     @Test
-    @DisplayName("Экипировка меняет состояние и персонажа, и предмета")
-    void equipLinksBothSides() {
+    void equipSetsBothSides() {
         GameItem sword = item("Меч", "SWORD", 10);
 
         Character result = service.equip(warrior.getId(), sword.getId());
@@ -53,8 +46,7 @@ class EquipmentServiceTest {
     }
 
     @Test
-    @DisplayName("Зелье нельзя экипировать")
-    void equipRejectsPotion() {
+    void equipPotionRejected() {
         GameItem potion = item("Зелье", "POTION", 40);
 
         GameException e = assertThrows(GameException.class, () -> service.equip(warrior.getId(), potion.getId()));
@@ -64,8 +56,7 @@ class EquipmentServiceTest {
     }
 
     @Test
-    @DisplayName("Класс не может использовать чужой предмет")
-    void equipRejectsWrongClass() {
+    void equipWrongClassRejected() {
         GameItem staff = item("Посох", "STAFF", 12);
         GameItem plate = item("Латы", "PLATE", 8);
 
@@ -76,8 +67,7 @@ class EquipmentServiceTest {
     }
 
     @Test
-    @DisplayName("Предмет нельзя надеть на второго персонажа")
-    void equipRejectsAlreadyEquippedItem() {
+    void equipAlreadyEquippedRejected() {
         GameItem sword = item("Меч", "SWORD", 10);
         service.equip(warrior.getId(), sword.getId());
 
@@ -88,8 +78,7 @@ class EquipmentServiceTest {
     }
 
     @Test
-    @DisplayName("Второй предмет в занятый слот не надевается")
-    void equipRejectsBusySlot() {
+    void equipBusySlotRejected() {
         GameItem sword = item("Меч", "SWORD", 10);
         GameItem sword2 = item("Второй меч", "SWORD", 15);
         service.equip(warrior.getId(), sword.getId());
@@ -101,8 +90,7 @@ class EquipmentServiceTest {
     }
 
     @Test
-    @DisplayName("Экипировка без itemId — ошибка 400")
-    void equipRequiresItemId() {
+    void equipWithoutItemIdRejected() {
         assertEquals(GameException.Type.BAD_REQUEST,
                 assertThrows(GameException.class, () -> service.equip(warrior.getId(), "  ")).getType());
         assertEquals(GameException.Type.BAD_REQUEST,
@@ -110,8 +98,7 @@ class EquipmentServiceTest {
     }
 
     @Test
-    @DisplayName("Экипировка несуществующего предмета или персонажа — 404")
-    void equipUnknownThrowsNotFound() {
+    void equipUnknownIdsRejected() {
         GameItem sword = item("Меч", "SWORD", 10);
 
         assertEquals(GameException.Type.NOT_FOUND,
@@ -121,7 +108,6 @@ class EquipmentServiceTest {
     }
 
     @Test
-    @DisplayName("Снятие освобождает и персонажа, и предмет")
     void unequipFreesBothSides() {
         GameItem sword = item("Меч", "SWORD", 10);
         service.equip(warrior.getId(), sword.getId());
@@ -133,25 +119,20 @@ class EquipmentServiceTest {
     }
 
     @Test
-    @DisplayName("Снятие из пустого слота — конфликт")
-    void unequipEmptySlotThrowsConflict() {
+    void unequipEmptySlotRejected() {
         GameException e = assertThrows(GameException.class, () -> service.unequip(warrior.getId(), "weapon"));
 
         assertEquals(GameException.Type.CONFLICT, e.getType());
     }
 
     @Test
-    @DisplayName("Снятие с неизвестным слотом — ошибка 400")
-    void unequipUnknownSlotThrowsBadRequest() {
+    void unequipUnknownSlotRejected() {
         GameException e = assertThrows(GameException.class, () -> service.unequip(warrior.getId(), "head"));
 
         assertEquals(GameException.Type.BAD_REQUEST, e.getType());
     }
 
-    // ------------------------------------------------------------------------ урон
-
     @Test
-    @DisplayName("Урон уменьшает здоровье")
     void damageReducesHp() {
         Character result = service.damage(warrior.getId(), 50);
 
@@ -159,7 +140,6 @@ class EquipmentServiceTest {
     }
 
     @Test
-    @DisplayName("Здоровье не уходит в минус")
     void damageClampsHpAtZero() {
         service.damage(warrior.getId(), 1000);
 
@@ -167,8 +147,7 @@ class EquipmentServiceTest {
     }
 
     @Test
-    @DisplayName("Поверженному персонажу урон не наносится")
-    void damageDeadCharacterThrowsConflict() {
+    void damageDeadCharacterRejected() {
         service.damage(warrior.getId(), 1000);
 
         GameException e = assertThrows(GameException.class, () -> service.damage(warrior.getId(), 10));
@@ -177,26 +156,21 @@ class EquipmentServiceTest {
     }
 
     @Test
-    @DisplayName("Урон вне диапазона 1..1000 — ошибка 400")
-    void damageValidatesAmount() {
+    void damageBadAmountRejected() {
         assertThrows(GameException.class, () -> service.damage(warrior.getId(), 0));
         assertThrows(GameException.class, () -> service.damage(warrior.getId(), 1001));
         assertThrows(GameException.class, () -> service.damage(warrior.getId(), null));
     }
 
     @Test
-    @DisplayName("Урон несуществующему персонажу — 404")
-    void damageUnknownCharacterThrowsNotFound() {
+    void damageUnknownCharacterRejected() {
         GameException e = assertThrows(GameException.class, () -> service.damage("нет-такого", 10));
 
         assertEquals(GameException.Type.NOT_FOUND, e.getType());
     }
 
-    // ---------------------------------------------------------------------- зелья
-
     @Test
-    @DisplayName("Зелье лечит и расходуется")
-    void potionHealsAndIsConsumed() {
+    void potionHealsAndConsumed() {
         GameItem potion = item("Зелье", "POTION", 40);
         service.damage(warrior.getId(), 50);
 
@@ -208,8 +182,7 @@ class EquipmentServiceTest {
     }
 
     @Test
-    @DisplayName("Лечение не превышает максимум здоровья")
-    void potionHealsUpToMax() {
+    void potionHealsToMaxHp() {
         GameItem potion = item("Зелье", "POTION", 50);
         service.damage(warrior.getId(), 10);
 
@@ -219,8 +192,7 @@ class EquipmentServiceTest {
     }
 
     @Test
-    @DisplayName("При полном здоровье зелье не тратится")
-    void potionAtFullHpThrowsConflictAndStays() {
+    void potionAtFullHpRejected() {
         GameItem potion = item("Зелье", "POTION", 40);
 
         GameException e = assertThrows(GameException.class, () -> service.useItem(warrior.getId(), potion.getId()));
@@ -230,8 +202,7 @@ class EquipmentServiceTest {
     }
 
     @Test
-    @DisplayName("Нельзя использовать не зелье")
-    void useRejectsNonPotion() {
+    void useNonPotionRejected() {
         GameItem sword = item("Меч", "SWORD", 10);
         service.damage(warrior.getId(), 10);
 
@@ -242,8 +213,7 @@ class EquipmentServiceTest {
     }
 
     @Test
-    @DisplayName("Использование несуществующего предмета — 404")
-    void useUnknownItemThrowsNotFound() {
+    void useUnknownItemRejected() {
         service.damage(warrior.getId(), 10);
 
         GameException e = assertThrows(GameException.class, () -> service.useItem(warrior.getId(), "нет-такого"));
@@ -251,10 +221,7 @@ class EquipmentServiceTest {
         assertEquals(GameException.Type.NOT_FOUND, e.getType());
     }
 
-    // ------------------------------------------------------- удаление и смена класса
-
     @Test
-    @DisplayName("Удаление персонажа освобождает его предметы")
     void deleteCharacterFreesItems() {
         GameItem sword = item("Меч", "SWORD", 10);
         service.equip(warrior.getId(), sword.getId());
@@ -266,8 +233,7 @@ class EquipmentServiceTest {
     }
 
     @Test
-    @DisplayName("Класс с надетым чужим предметом сменить нельзя")
-    void changeKindBlockedByEquippedItem() {
+    void changeKindWithWrongItemRejected() {
         GameItem staff = item("Посох", "STAFF", 12);
         service.equip(mage.getId(), staff.getId());
 
@@ -278,8 +244,7 @@ class EquipmentServiceTest {
     }
 
     @Test
-    @DisplayName("После снятия предмета класс меняется")
-    void changeKindAllowedAfterUnequip() {
+    void changeKindAfterUnequipAllowed() {
         GameItem staff = item("Посох", "STAFF", 12);
         service.equip(mage.getId(), staff.getId());
         service.unequip(mage.getId(), "weapon");
@@ -288,11 +253,11 @@ class EquipmentServiceTest {
 
         assertEquals("WARRIOR", result.getKind().name());
         assertEquals(80, result.getHp());
+        assertEquals(120, result.getMaxHp());
     }
 
     @Test
-    @DisplayName("Экипированный предмет нельзя удалить")
-    void deleteEquippedItemThrowsConflict() {
+    void deleteEquippedItemRejected() {
         GameItem sword = item("Меч", "SWORD", 10);
         service.equip(warrior.getId(), sword.getId());
 
@@ -303,7 +268,6 @@ class EquipmentServiceTest {
     }
 
     @Test
-    @DisplayName("Фильтр free отражает состояние экипировки")
     void freeFilterReflectsEquipment() {
         GameItem sword = item("Меч", "SWORD", 10);
         GameItem staff = item("Посох", "STAFF", 12);

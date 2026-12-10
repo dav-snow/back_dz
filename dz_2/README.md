@@ -1,54 +1,21 @@
-# Домашнее задание 2. «И пришла Весна»
+# ДЗ 2 — тот же сервис, но на Spring Boot
 
-Тот же HTTP-сервис, что в задании 1, но переписанный на Spring Boot со слоистой
-архитектурой и внедрением зависимостей.
+Переделал первое задание на Spring Boot: та же предметная область (персонажи и
+предметы), но теперь со слоями и внедрением зависимостей.
 
-Предметная область — персонажи и предметы: воин и маг могут экипировать оружие
-и броню, получать урон и пить зелья.
-
-## Стек
-
-| Что | Что используем |
-|---|---|
-| Язык | Java 21 |
-| Фреймворк | Spring Boot 4.2.0 (`spring-boot-starter-webmvc`) |
-| Валидация | `spring-boot-starter-validation` (Jakarta Validation) |
-| Тесты | `spring-boot-starter-test` (JUnit 5) |
-| Данные | в памяти, без БД |
-
-Сторонних библиотек, кроме перечисленных стартеров и их транзитивных
-зависимостей, нет.
-
-## Слои
+## Что где
 
 ```
-app
-├── Application.java        @SpringBootApplication
-├── domain/                 данные и правила, без Spring и без HTTP
-│   ├── Character           персонаж: hp, экипировка
-│   ├── GameItem            предмет: тип, редкость, сила, кто надел
-│   ├── CharacterKind       WARRIOR / MAGE — свои max HP и допустимые предметы
-│   ├── ItemKind            SWORD, STAFF, PLATE, ROBE, POTION
-│   ├── Slot                weapon / armor
-│   ├── ItemRarity          COMMON / RARE / EPIC
-│   └── GameException       ошибка правил: BAD_REQUEST / NOT_FOUND / CONFLICT
-├── repository/             @Repository, только хранение в памяти
-│   ├── CharacterRepository
-│   └── ItemRepository
-├── service/
-│   └── GameService         @Service, вся предметная логика
-└── web/                    @RestController, DTO и обработка ошибок
-    ├── PingController      GET /ping
-    ├── CharacterController CRUD + equip/unequip/use/damage
-    ├── ItemController      CRUD + фильтры
-    ├── ApiExceptionHandler @RestControllerAdvice, единый формат ошибок
-    ├── PayloadSizeFilter   лимит тела запроса (413)
-    └── dto/                record'ы запросов с аннотациями валидации
+src/main/java/app
+├── Application.java     точка входа
+├── domain/              сущности и правила, Spring сюда не завезён
+├── repository/          хранение в памяти
+├── service/             GameService — вся логика
+└── web/                 контроллеры, DTO, обработка ошибок
 ```
 
-Зависимости передаются через конструкторы (`@Service` получает репозитории,
-контроллеры — сервис). Домен ничего не знает ни о Spring, ни об HTTP, поэтому
-тесты предметной логики обходятся без запуска контекста.
+Домен ничего не знает ни про HTTP, ни про Spring — поэтому тесты логики пишутся
+просто на `new`, без всяких `@SpringBootTest`.
 
 ## Запуск
 
@@ -56,7 +23,7 @@ app
 .tools/mvn.cmd -f dz_2/pom.xml spring-boot:run
 ```
 
-Сервер поднимается на `http://localhost:8080`. Проверка:
+Поднимается на 8080. Проверка живости:
 
 ```bash
 curl -i http://localhost:8080/ping
@@ -68,49 +35,58 @@ curl -i http://localhost:8080/ping
 .tools/mvn.cmd -f dz_2/pom.xml test
 ```
 
-58 юнит-тестов на `GameService` (персонажи, предметы, экипировка, урон, зелья).
-Spring-контекст не поднимается: в `@BeforeEach` создаётся
-`new GameService(new CharacterRepository(), new ItemRepository())`.
+78 тестов: сервис (CRUD, экипировка, урон, зелья) и сам домен (HP, слоты,
+матрица «кто что носит»). Контекст Spring в тестах не поднимается:
+
+```java
+service = new GameService(new CharacterRepository(), new ItemRepository());
+```
 
 ## API
 
-| Метод | Путь | Описание |
+| Метод | Путь | Что делает |
 |---|---|---|
-| GET | `/ping` | проверка живости |
 | GET | `/characters` | список, фильтр `?kind=WARRIOR\|MAGE` |
-| POST | `/characters` | создание, 201 + `Location` |
-| GET | `/characters/{id}` | получение |
-| PUT | `/characters/{id}` | изменение имени и класса |
-| DELETE | `/characters/{id}` | удаление (предметы освобождаются) |
-| POST | `/characters/{id}/equip` | экипировать `{"itemId": "..."}` |
+| POST | `/characters` | создать, отдаёт 201 + Location |
+| GET | `/characters/{id}` | получить |
+| PUT | `/characters/{id}` | переименовать / сменить класс |
+| DELETE | `/characters/{id}` | удалить (предметы освобождаются) |
+| POST | `/characters/{id}/equip` | надеть `{"itemId": "..."}` |
 | POST | `/characters/{id}/unequip` | снять `{"slot": "weapon"\|"armor"}` |
 | POST | `/characters/{id}/use` | выпить зелье `{"itemId": "..."}` |
 | POST | `/characters/{id}/damage` | получить урон `{"amount": 1..1000}` |
-| GET | `/items` | список, фильтры `?kind=`, `?rarity=`, `?free=true\|false` |
-| POST | `/items` | создание, 201 + `Location` |
-| GET | `/items/{id}` | получение |
-| PUT | `/items/{id}` | изменение (тип менять нельзя) |
-| DELETE | `/items/{id}` | удаление свободного предмета |
+| GET | `/items` | список, фильтры `kind`, `rarity`, `free` |
+| POST | `/items` | создать |
+| GET | `/items/{id}` | получить |
+| PUT | `/items/{id}` | изменить (тип менять нельзя) |
+| DELETE | `/items/{id}` | удалить свободный предмет |
 
-Ошибки приходят в едином формате:
+Ошибки везде в одном формате, как и в первом задании:
 
 ```json
 {"error": "conflict", "message": "Слот weapon уже занят"}
 ```
 
-| Код | Когда |
-|---|---|
-| 400 | невалидные данные, битый JSON, неверный query-параметр |
-| 404 | нет ресурса или пути |
-| 405 | неподдерживаемый метод (с заголовком `Allow`) |
-| 409 | нарушены правила предметной области |
-| 413 | тело запроса больше 1 МБ |
-| 415 | нет `Content-Type: application/json` |
+Коды: 400 — невалидные данные или битый JSON, 404 — нет такого ресурса или пути,
+405 — не тот метод (`Allow` в заголовке), 409 — нарушено правило, 413 — тело
+больше мегабайта, 415 — нет `Content-Type: application/json`.
 
-## Проверка запросами curl
+## Проверка curl'ом
 
 ```bash
 bash dz_2/requests.sh
 ```
 
-Файл проходит по всем операциям, включая ошибочные сценарии.
+Скрипт проходит по всем ручкам, включая ошибочные сценарии.
+
+## Пара решений по ходу
+
+- Репозитории держат данные в `ConcurrentHashMap`: Tomcat обрабатывает запросы
+  параллельно, обычный `HashMap` тут не годится.
+- Методы `GameService`, которые меняют состояние, помечены `synchronized`, чтобы
+  два запроса не надели один и тот же предмет.
+- Валидация есть и в аннотациях на DTO (быстрый отказ до контроллера), и в
+  сервисе. Дублирование нарочное: сервис должен проверять данные, даже если его
+  вызовут не из HTTP.
+- Лимит на размер тела сделал фильтром — в первом задании он был прямо в
+  `Json.readAll`.

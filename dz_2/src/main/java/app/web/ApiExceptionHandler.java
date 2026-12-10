@@ -16,60 +16,59 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.Map;
 
-/**
- * Переводит ошибки в HTTP-ответы единого формата: {"error": "...", "message": "..."}.
- * Такой же формат был в первом задании.
- */
+// Все ошибки отдаём в одном формате: {"error": "...", "message": "..."}.
+// Так же было в первом задании на HttpServer.
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
-    private static ResponseEntity<Map<String, String>> of(HttpStatus status, String error, String message) {
-        return ResponseEntity.status(status).body(Map.of("error", error, "message", message));
+    private ResponseEntity<Map<String, String>> error(HttpStatus status, String code, String message) {
+        return ResponseEntity.status(status).body(Map.of("error", code, "message", message));
     }
 
-    // ------------------------------------------------------- предметная логика
-
+    // Ошибки наших правил (сервис бросает GameException).
     @ExceptionHandler(GameException.class)
-    public ResponseEntity<Map<String, String>> handleGame(GameException e) {
-        return switch (e.getType()) {
-            case BAD_REQUEST -> of(HttpStatus.BAD_REQUEST, "bad_request", e.getMessage());
-            case NOT_FOUND -> of(HttpStatus.NOT_FOUND, "not_found", e.getMessage());
-            case CONFLICT -> of(HttpStatus.CONFLICT, "conflict", e.getMessage());
-        };
+    public ResponseEntity<Map<String, String>> onGameException(GameException e) {
+        if (e.getType() == GameException.Type.BAD_REQUEST) {
+            return error(HttpStatus.BAD_REQUEST, "bad_request", e.getMessage());
+        }
+        if (e.getType() == GameException.Type.NOT_FOUND) {
+            return error(HttpStatus.NOT_FOUND, "not_found", e.getMessage());
+        }
+        return error(HttpStatus.CONFLICT, "conflict", e.getMessage());
     }
 
-    // ------------------------------------------------------------- разбор запроса
-
+    // Тело не читается: битый JSON или пусто.
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<Map<String, String>> handleBadJson(HttpMessageNotReadableException e) {
-        return of(HttpStatus.BAD_REQUEST, "bad_json", "Не удалось разобрать JSON");
+    public ResponseEntity<Map<String, String>> onBadJson(HttpMessageNotReadableException e) {
+        return error(HttpStatus.BAD_REQUEST, "bad_json", "Не удалось разобрать JSON");
     }
 
+    // Не прошла валидация аннотациями (@Valid).
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<Map<String, String>> handleValidation(MethodArgumentNotValidException e) {
+    public ResponseEntity<Map<String, String>> onValidation(MethodArgumentNotValidException e) {
         FieldError fieldError = e.getBindingResult().getFieldError();
-        String message = fieldError != null && fieldError.getDefaultMessage() != null
-                ? fieldError.getDefaultMessage()
-                : "Некорректные данные запроса";
-        return of(HttpStatus.BAD_REQUEST, "bad_request", message);
+        String message = "Некорректные данные запроса";
+        if (fieldError != null && fieldError.getDefaultMessage() != null) {
+            message = fieldError.getDefaultMessage();
+        }
+        return error(HttpStatus.BAD_REQUEST, "bad_request", message);
     }
 
+    // Например /items?free=maybe — Spring не смог привести строку к Boolean.
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public ResponseEntity<Map<String, String>> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
-        return of(HttpStatus.BAD_REQUEST, "bad_request",
+    public ResponseEntity<Map<String, String>> onTypeMismatch(MethodArgumentTypeMismatchException e) {
+        return error(HttpStatus.BAD_REQUEST, "bad_request",
                 "Неверное значение параметра " + e.getName() + ": " + e.getValue());
     }
 
-    // -------------------------------------------------------------- протокол HTTP
-
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
-    public ResponseEntity<Map<String, String>> handleMediaType(HttpMediaTypeNotSupportedException e) {
-        return of(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported_media_type",
+    public ResponseEntity<Map<String, String>> onMediaType(HttpMediaTypeNotSupportedException e) {
+        return error(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported_media_type",
                 "Ожидается Content-Type: application/json");
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
-    public ResponseEntity<Map<String, String>> handleMethod(HttpRequestMethodNotSupportedException e) {
+    public ResponseEntity<Map<String, String>> onMethod(HttpRequestMethodNotSupportedException e) {
         HttpHeaders headers = new HttpHeaders();
         if (e.getSupportedHttpMethods() != null) {
             headers.setAllow(e.getSupportedHttpMethods());
@@ -79,16 +78,16 @@ public class ApiExceptionHandler {
                 .body(Map.of("error", "method_not_allowed", "message", "Метод не поддерживается"));
     }
 
+    // Запрос на путь, для которого нет ни контроллера, ни статики.
     @ExceptionHandler(NoResourceFoundException.class)
-    public ResponseEntity<Map<String, String>> handleNoResource(NoResourceFoundException e) {
-        return of(HttpStatus.NOT_FOUND, "not_found", "Неизвестный путь");
+    public ResponseEntity<Map<String, String>> onNoResource(NoResourceFoundException e) {
+        return error(HttpStatus.NOT_FOUND, "not_found", "Неизвестный путь");
     }
 
-    // ------------------------------------------------------------- непредвиденное
-
+    // Чего-то не предусмотрели — не роняем сервер, отдаём 500 в том же формате.
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<Map<String, String>> handleUnexpected(Exception e) {
+    public ResponseEntity<Map<String, String>> onUnexpected(Exception e) {
         System.err.println("Внутренняя ошибка: " + e);
-        return of(HttpStatus.INTERNAL_SERVER_ERROR, "internal_error", "Внутренняя ошибка сервера");
+        return error(HttpStatus.INTERNAL_SERVER_ERROR, "internal_error", "Внутренняя ошибка сервера");
     }
 }

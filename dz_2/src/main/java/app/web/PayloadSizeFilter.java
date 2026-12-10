@@ -8,12 +8,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 
-/**
- * Отклоняет слишком большие тела запросов (413) до того, как их начнут читать.
- * Игнорирует тела без Content-Length (chunked) — для домашнего задания этого достаточно.
- */
+// Отсекаем совсем большие тела до того, как их начнут парсить.
+// В первом задании лимит был в Json.readAll, здесь для этого нужен фильтр.
 @Component
 public class PayloadSizeFilter extends OncePerRequestFilter {
 
