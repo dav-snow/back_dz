@@ -3,6 +3,7 @@ package app.web;
 import app.service.GameService;
 import app.web.dto.ItemRequest;
 import app.web.dto.ItemResponse;
+import app.web.dto.ItemWithOwnerResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -29,10 +30,13 @@ public class ItemController {
     }
 
     @GetMapping
-    public List<ItemResponse> list(@RequestParam(required = false) String kind,
-                                   @RequestParam(required = false) String rarity,
-                                   @RequestParam(required = false) Boolean free) {
-        return service.listItems(kind, rarity, free);
+    public List<?> list(@RequestParam(required = false) String kind,
+                        @RequestParam(required = false) String rarity,
+                        @RequestParam(required = false) Boolean free,
+                        @RequestParam(defaultValue = "false") boolean withOwner) {
+        return withOwner
+                ? service.listItemsWithOwner(kind, rarity, free)
+                : service.listItems(kind, rarity, free);
     }
 
     @GetMapping("/{id}")

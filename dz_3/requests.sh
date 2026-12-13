@@ -2,9 +2,9 @@
 
 # Проверка всех операций сервиса (успешные и ошибочные сценарии).
 # Сначала собрать и запустить сервер:
-#   .tools/mvn.cmd -f dz_2/pom.xml spring-boot:run
+#   .tools/mvn.cmd -f dz_3/pom.xml spring-boot:run
 # Затем в другом окне:
-#   bash dz_2/requests.sh
+#   bash dz_3/requests.sh
 
 BASE=${BASE:-http://localhost:8080}
 JSON="Content-Type: application/json"
@@ -33,6 +33,9 @@ curl -i -s "$BASE/characters"
 section "фильтр персонажей по классу"
 curl -i -s "$BASE/characters?kind=MAGE"
 
+section "список персонажей с надетым (подробный)"
+curl -i -s "$BASE/characters?withItems=true"
+
 section "получение персонажа"
 curl -i -s "$BASE/characters/$WARRIOR"
 
@@ -59,6 +62,9 @@ curl -i -s "$BASE/items?rarity=RARE"
 
 section "фильтр свободных предметов"
 curl -i -s "$BASE/items?free=true"
+
+section "список предметов с владельцем (подробный)"
+curl -i -s "$BASE/items?withOwner=true"
 
 section "получение предмета"
 curl -i -s "$BASE/items/$SWORD"
@@ -125,6 +131,48 @@ curl -i -s -X PUT "$BASE/characters/$MAGE" -H "$JSON" -d '{"name":"Мерлин"
 
 section "снятие посоха"
 curl -i -s -X POST "$BASE/characters/$MAGE/unequip" -H "$JSON" -d '{"slot":"weapon"}'
+
+section "создание второго воина для передачи предмета"
+RECEIVER=$(curl -s -X POST "$BASE/characters" -H "$JSON" -d '{"name":"Ланселот","kind":"WARRIOR"}' | new_id)
+echo "RECEIVER=$RECEIVER"
+
+section "передача надетого меча второму воину (операция над двумя объектами)"
+curl -i -s -X POST "$BASE/characters/$WARRIOR/transfer-item" -H "$JSON" \
+    -d "{\"itemId\":\"$SWORD\",\"toCharacterId\":\"$RECEIVER\"}"
+
+section "персонажи после передачи: у кого какой предмет"
+curl -i -s "$BASE/characters?withItems=true"
+
+section "ошибка: повторная передача уже снятого предмета"
+curl -i -s -X POST "$BASE/characters/$WARRIOR/transfer-item" -H "$JSON" \
+    -d "{\"itemId\":\"$SWORD\",\"toCharacterId\":\"$RECEIVER\"}"
+
+section "ошибка: передача предмета самому себе"
+curl -i -s -X POST "$BASE/characters/$RECEIVER/transfer-item" -H "$JSON" \
+    -d "{\"itemId\":\"$SWORD\",\"toCharacterId\":\"$RECEIVER\"}"
+
+section "ошибка: получатель не может использовать предмет"
+curl -i -s -X POST "$BASE/characters/$RECEIVER/transfer-item" -H "$JSON" \
+    -d "{\"itemId\":\"$SWORD\",\"toCharacterId\":\"$MAGE\"}"
+
+section "ошибка: передача свободного предмета"
+curl -i -s -X POST "$BASE/characters/$WARRIOR/transfer-item" -H "$JSON" \
+    -d "{\"itemId\":\"$POTION3\",\"toCharacterId\":\"$RECEIVER\"}"
+
+section "ошибка: получатель не найден"
+curl -i -s -X POST "$BASE/characters/$WARRIOR/transfer-item" -H "$JSON" \
+    -d "{\"itemId\":\"$SWORD\",\"toCharacterId\":\"unknown-id\"}"
+
+section "ошибка: у получателя занят слот"
+RECEIVER2=$(curl -s -X POST "$BASE/characters" -H "$JSON" -d '{"name":"Галахад","kind":"WARRIOR"}' | new_id)
+SWORD3=$(curl -s -X POST "$BASE/items" -H "$JSON" -d '{"name":"Третий меч","kind":"SWORD","rarity":"COMMON","power":9}' | new_id)
+curl -s -X POST "$BASE/characters/$RECEIVER2/equip" -H "$JSON" -d "{\"itemId\":\"$SWORD3\"}" > /dev/null
+curl -i -s -X POST "$BASE/characters/$RECEIVER/transfer-item" -H "$JSON" \
+    -d "{\"itemId\":\"$SWORD\",\"toCharacterId\":\"$RECEIVER2\"}"
+
+section "передача меча обратно воину"
+curl -i -s -X POST "$BASE/characters/$RECEIVER/transfer-item" -H "$JSON" \
+    -d "{\"itemId\":\"$SWORD\",\"toCharacterId\":\"$WARRIOR\"}"
 
 section "смена класса после снятия"
 curl -i -s -X PUT "$BASE/characters/$MAGE" -H "$JSON" -d '{"name":"Мерлин","kind":"WARRIOR"}'

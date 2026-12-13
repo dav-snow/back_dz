@@ -1,0 +1,125 @@
+package app.service;
+
+import app.domain.Character;
+import app.domain.CharacterKind;
+import app.domain.GameException;
+import app.domain.GameItem;
+import app.domain.ItemKind;
+import app.domain.ItemRarity;
+import app.domain.Slot;
+import app.repository.CharacterRepository;
+import app.repository.GameItemRepository;
+import app.web.dto.CharacterResponse;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class CharacterServiceTest {
+
+    @Mock
+    private CharacterRepository characters;
+
+    @Mock
+    private GameItemRepository items;
+
+    private GameService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new GameService(characters, items);
+    }
+
+    @Test
+    void createsCharacterWithTrimmedNameAndFullHp() {
+        when(characters.save(any(Character.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        CharacterResponse response = service.createCharacter("  Artur  ", "WARRIOR");
+
+        assertThat(response.name()).isEqualTo("Artur");
+        assertThat(response.kind()).isEqualTo("WARRIOR");
+        assertThat(response.hp()).isEqualTo(120);
+        assertThat(response.level()).isEqualTo(1);
+    }
+
+    @Test
+    void rejectsBlankName() {
+        assertThatThrownBy(() -> service.createCharacter("   ", "WARRIOR"))
+                .isInstanceOf(GameException.class)
+                .hasMessageContaining("name");
+    }
+
+    @Test
+    void rejectsUnknownKind() {
+        assertThatThrownBy(() -> service.createCharacter("Artur", "ROBOT"))
+                .isInstanceOf(GameException.class)
+                .hasMessageContaining("Неизвестный класс");
+    }
+
+    @Test
+    void updatesName() {
+        Character character = new Character("Artur", CharacterKind.WARRIOR);
+        when(characters.findById(character.getId())).thenReturn(Optional.of(character));
+
+        CharacterResponse response = service.updateCharacter(character.getId().toString(), "Artur the Great", "WARRIOR");
+
+        assertThat(response.name()).isEqualTo("Artur the Great");
+    }
+
+    @Test
+    void rejectsClassChangeWhenEquippedItemBecomesIncompatible() {
+        Character warrior = new Character("Artur", CharacterKind.WARRIOR);
+        GameItem sword = new GameItem("Sword", ItemKind.SWORD, ItemRarity.COMMON, 10);
+        sword.equipTo(warrior, Slot.WEAPON);
+        warrior.getItems().add(sword);
+        when(characters.findById(warrior.getId())).thenReturn(Optional.of(warrior));
+
+        assertThatThrownBy(() ->
+                service.updateCharacter(warrior.getId().toString(), "Artur", "MAGE"))
+                .isInstanceOf(GameException.class)
+                .hasMessageContaining("не может использовать");
+        assertThat(warrior.getKind()).isEqualTo(CharacterKind.WARRIOR);
+    }
+
+    @Test
+    void deletesCharacterAndReleasesItems() {
+        Character warrior = new Character("Artur", CharacterKind.WARRIOR);
+        GameItem sword = new GameItem("Sword", ItemKind.SWORD, ItemRarity.COMMON, 10);
+        sword.equipTo(warrior, Slot.WEAPON);
+        warrior.getItems().add(sword);
+        when(characters.findById(warrior.getId())).thenReturn(Optional.of(warrior));
+
+        service.deleteCharacter(warrior.getId().toString());
+
+        assertThat(sword.getOwner()).isNull();
+        verify(characters).delete(warrior);
+    }
+
+    @Test
+    void listsCharactersFilteredByKind() {
+        Character warrior = new Character("Artur", CharacterKind.WARRIOR);
+        when(characters.findByKind(CharacterKind.WARRIOR)).thenReturn(List.of(warrior));
+
+        List<CharacterResponse> result = service.listCharacters("warrior");
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).kind()).isEqualTo("WARRIOR");
+    }
+
+    @Test
+    void rejectsUnknownFilterKind() {
+        assertThatThrownBy(() -> service.listCharacters("ROBOT"))
+                .isInstanceOf(GameException.class);
+    }
+}

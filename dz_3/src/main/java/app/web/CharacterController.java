@@ -2,10 +2,13 @@ package app.web;
 
 import app.service.GameService;
 import app.web.dto.CharacterRequest;
+import app.web.dto.CharacterDetailsResponse;
 import app.web.dto.CharacterResponse;
 import app.web.dto.DamageRequest;
 import app.web.dto.ItemRefRequest;
 import app.web.dto.SlotRequest;
+import app.web.dto.TransferRequest;
+import app.web.dto.TransferResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -32,8 +35,9 @@ public class CharacterController {
     }
 
     @GetMapping
-    public List<CharacterResponse> list(@RequestParam(required = false) String kind) {
-        return service.listCharacters(kind);
+    public List<?> list(@RequestParam(required = false) String kind,
+                        @RequestParam(defaultValue = "false") boolean withItems) {
+        return withItems ? service.listCharacterDetails(kind) : service.listCharacters(kind);
     }
 
     @GetMapping("/{id}")
@@ -78,5 +82,12 @@ public class CharacterController {
     @PostMapping("/{id}/damage")
     public CharacterResponse damage(@PathVariable String id, @Valid @RequestBody DamageRequest body) {
         return service.damage(id, body.amount());
+    }
+
+    // Передача надетого предмета другому персонажу — изменения сразу в двух
+    // связанных объектах, в одной транзакции.
+    @PostMapping("/{id}/transfer-item")
+    public TransferResponse transfer(@PathVariable String id, @Valid @RequestBody TransferRequest body) {
+        return service.transferItem(id, body.itemId(), body.toCharacterId());
     }
 }

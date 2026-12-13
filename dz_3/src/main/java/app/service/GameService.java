@@ -10,8 +10,11 @@ import app.domain.Slot;
 import app.repository.CharacterRepository;
 import app.repository.GameItemRepository;
 import app.repository.GameItemSpecifications;
+import app.web.dto.CharacterDetailsResponse;
 import app.web.dto.CharacterResponse;
+import app.web.dto.ItemWithOwnerResponse;
 import app.web.dto.ItemResponse;
+import app.web.dto.TransferResponse;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,6 +51,18 @@ public class GameService {
         return CharacterResponse.of(findCharacter(id));
     }
 
+    /**
+     * Список персонажей с деталями надетых вещей. Связь подгружается запросом с
+     * join fetch (@EntityGraph), поэтому число SQL-запросов не зависит от длины
+     * списка.
+     */
+    @Transactional(readOnly = true)
+    public List<CharacterDetailsResponse> listCharacterDetails(String kindValue) {
+        CharacterKind kind = parseCharacterKindOrNull(kindValue);
+        List<Character> found = kind == null ? characters.findAll() : characters.findByKind(kind);
+        return found.stream().map(CharacterDetailsResponse::of).toList();
+    }
+
     @Transactional(readOnly = true)
     public List<ItemResponse> listItems(String kindValue, String rarityValue, Boolean free) {
         ItemKind kind = parseItemKindOrNull(kindValue);
@@ -55,6 +70,19 @@ public class GameService {
         return items.findAll(GameItemSpecifications.filter(kind, rarity, free))
                 .stream()
                 .map(ItemResponse::of)
+                .toList();
+    }
+
+    /**
+     * Список предметов с объектом владельца. Владелец тоже грузится join fetch'ем.
+     */
+    @Transactional(readOnly = true)
+    public List<ItemWithOwnerResponse> listItemsWithOwner(String kindValue, String rarityValue, Boolean free) {
+        ItemKind kind = parseItemKindOrNull(kindValue);
+        ItemRarity rarity = parseRarityOrNull(rarityValue);
+        return items.findAll(GameItemSpecifications.filter(kind, rarity, free))
+                .stream()
+                .map(ItemWithOwnerResponse::of)
                 .toList();
     }
 
@@ -143,6 +171,44 @@ public class GameService {
         item.unequip();
         character.getItems().remove(item);
         return CharacterResponse.of(character);
+    }
+
+    /**
+     * Передача надетого предмета другому персонажу — операция сразу над двумя
+     * связанными объектами. Сначала предмет снимается с отправителя, затем
+     * проверяется получатель. Если проверка не прошла, исключение откатывает
+     * транзакцию целиком: ни один из двух персонажей не меняется.
+     */
+    @Transactional
+    public TransferResponse transferItem(String fromCharacterId, String itemId, String toCharacterId) {
+        Character source = findCharacter(fromCharacterId);
+        Character target = findCharacter(toCharacterId);
+        GameItem item = findItem(bodyItemId(itemId));
+
+        if (source.getId().equals(target.getId())) {
+            throw GameException.badRequest("Нельзя передать предмет самому себе");
+        }
+        if (item.getOwner() == null || !item.getOwner().getId().equals(source.getId())) {
+            throw GameException.conflict("Предмет не надет на этого персонажа");
+        }
+
+        Slot slot = item.getEquippedSlot();
+        // Побочный эффект №1: персонаж-отправитель расстаётся с вещью.
+        item.unequip();
+        source.getItems().remove(item);
+
+        if (!target.getKind().canUse(item.getKind())) {
+            throw GameException.conflict(
+                    "Класс " + target.getKind() + " не может использовать " + item.getKind());
+        }
+        if (target.equippedIn(slot).isPresent()) {
+            throw GameException.conflict("Слот " + slot.getWireName() + " у получателя занят");
+        }
+
+        // Побочный эффект №2: вещь переходит получателю.
+        item.equipTo(target, slot);
+        target.getItems().add(item);
+        return new TransferResponse(CharacterResponse.of(source), CharacterResponse.of(target));
     }
 
     @Transactional
