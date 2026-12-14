@@ -17,9 +17,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 /**
@@ -110,10 +112,10 @@ class EquipServiceTest {
 
     @Test
     void reportsMissingCharacter() {
-        when(characters.findById(org.mockito.ArgumentMatchers.any())).thenReturn(Optional.empty());
+        when(characters.findById(any())).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.equip(java.util.UUID.randomUUID().toString(),
-                java.util.UUID.randomUUID().toString()))
+        assertThatThrownBy(() -> service.equip(UUID.randomUUID().toString(),
+                UUID.randomUUID().toString()))
                 .isInstanceOf(GameException.class)
                 .hasMessageContaining("Персонаж не найден");
     }
@@ -122,10 +124,10 @@ class EquipServiceTest {
     void reportsMissingItem() {
         Character warrior = new Character("Artur", CharacterKind.WARRIOR);
         when(characters.findById(warrior.getId())).thenReturn(Optional.of(warrior));
-        when(items.findById(org.mockito.ArgumentMatchers.any())).thenReturn(Optional.empty());
+        when(items.findById(any())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.equip(warrior.getId().toString(),
-                java.util.UUID.randomUUID().toString()))
+                UUID.randomUUID().toString()))
                 .isInstanceOf(GameException.class)
                 .hasMessageContaining("Предмет не найден");
     }
