@@ -1,0 +1,4 @@
+# Скрипты проверки запускаются через bash: не даём Git превратить LF в CRLF,
+# иначе на Linux/macOS скрипт падает с "$'\r': command not found".
+*.sh text eol=lf
+mvnw text eol=lf
