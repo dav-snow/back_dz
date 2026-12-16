@@ -40,7 +40,7 @@ section "получение персонажа"
 curl -i -s "$BASE/characters/$WARRIOR"
 
 section "изменение персонажа"
-curl -i -s -X PUT "$BASE/characters/$MAGE" -H "$JSON" -d '{"name":"Мерлин Великий","kind":"MAGE"}'
+curl -i -s -X PUT "$BASE/characters/$MAGE" -H "$JSON" -d '{"name":"Мерлин Великий","kind":"MAGE","level":5}'
 
 section "создание предметов"
 SWORD=$(curl -s -X POST "$BASE/items" -H "$JSON" -d '{"name":"Стальной меч","kind":"SWORD","rarity":"COMMON","power":10}' | new_id)
@@ -231,3 +231,6 @@ curl -i -s "$BASE/items?free=maybe"
 
 section "ошибка: урон вне диапазона"
 curl -i -s -X POST "$BASE/characters/$MAGE/damage" -H "$JSON" -d '{"amount":0}'
+
+section "ошибка: уровень вне диапазона"
+curl -i -s -X PUT "$BASE/characters/$MAGE" -H "$JSON" -d '{"name":"Мерлин","kind":"MAGE","level":101}'

@@ -33,7 +33,7 @@ abstract class DatabaseTest {
     }
 
     protected Character createCharacter(String name, String kind) {
-        return service.createCharacter(name, kind);
+        return service.createCharacter(name, kind, null);
     }
 
     protected GameItem createItem(String name, String kind, String rarity, int power) {

@@ -6,7 +6,6 @@ import app.domain.GameException;
 import app.domain.GameItem;
 import app.domain.ItemKind;
 import app.domain.ItemRarity;
-import app.domain.Slot;
 import app.repository.CharacterRepository;
 import app.repository.GameItemRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -100,7 +99,7 @@ class ItemServiceTest {
     void rejectsDeletingWornItem() {
         Character warrior = new Character("Artur", CharacterKind.WARRIOR);
         GameItem item = new GameItem("Sword", ItemKind.SWORD, ItemRarity.COMMON, 10);
-        item.equipTo(warrior, Slot.WEAPON);
+        item.equipTo(warrior);
         when(items.findByIdForUpdate(item.getId())).thenReturn(Optional.of(item));
 
         assertThatThrownBy(() -> service.deleteItem(item.getId().toString()))

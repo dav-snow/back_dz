@@ -1,8 +1,8 @@
 package app.web;
 
 import app.domain.GameException;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -86,9 +86,9 @@ public class ApiExceptionHandler {
         return error(HttpStatus.NOT_FOUND, "not_found", "Неизвестный путь");
     }
 
-    // Двое одновременно поменяли одну запись (@Version в сущностях).
-    @ExceptionHandler(OptimisticLockingFailureException.class)
-    public ResponseEntity<Map<String, String>> onOptimisticLock(OptimisticLockingFailureException e) {
+    // Конфликт версий (@Version), таймаут пессимистичной блокировки или deadlock.
+    @ExceptionHandler(ConcurrencyFailureException.class)
+    public ResponseEntity<Map<String, String>> onConcurrencyFailure(ConcurrencyFailureException e) {
         return error(HttpStatus.CONFLICT, "conflict",
                 "Данные уже изменил другой запрос, повторите попытку");
     }

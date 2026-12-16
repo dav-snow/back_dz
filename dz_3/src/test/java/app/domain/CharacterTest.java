@@ -91,7 +91,7 @@ class CharacterTest {
     void equippedInFindsItemBySlot() {
         Character warrior = new Character("Артур", CharacterKind.WARRIOR);
         GameItem sword = sword();
-        sword.equipTo(warrior, Slot.WEAPON);
+        sword.equipTo(warrior);
         warrior.getItems().add(sword);
 
         Optional<GameItem> found = warrior.equippedIn(Slot.WEAPON);
@@ -105,7 +105,7 @@ class CharacterTest {
     void unequippedItemIsFree() {
         Character warrior = new Character("Артур", CharacterKind.WARRIOR);
         GameItem sword = sword();
-        sword.equipTo(warrior, Slot.WEAPON);
+        sword.equipTo(warrior);
 
         assertFalse(sword.isFree());
         assertSame(warrior, sword.getOwner());

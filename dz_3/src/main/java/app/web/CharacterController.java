@@ -56,13 +56,15 @@ public class CharacterController {
 
     @PostMapping
     public ResponseEntity<CharacterResponse> create(@Valid @RequestBody CharacterRequest body) {
-        CharacterResponse character = CharacterResponse.of(service.createCharacter(body.name(), body.kind()));
+        CharacterResponse character = CharacterResponse.of(
+                service.createCharacter(body.name(), body.kind(), body.level()));
         return ResponseEntity.created(URI.create("/characters/" + character.id())).body(character);
     }
 
     @PutMapping("/{id}")
     public CharacterResponse update(@PathVariable String id, @Valid @RequestBody CharacterRequest body) {
-        return CharacterResponse.of(service.updateCharacter(id, body.name(), body.kind()));
+        return CharacterResponse.of(
+                service.updateCharacter(id, body.name(), body.kind(), body.level()));
     }
 
     @DeleteMapping("/{id}")

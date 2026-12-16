@@ -106,9 +106,13 @@ public class GameItem {
         this.power = power;
     }
 
-    public void equipTo(Character character, Slot slot) {
+    /**
+     * Слот определяется типом предмета, а не вызывающим кодом: так состояние в
+     * памяти не может разойтись со сгенерированной колонкой в базе.
+     */
+    public void equipTo(Character character) {
         this.owner = character;
-        this.equippedSlot = slot;
+        this.equippedSlot = kind.getSlot();
     }
 
     public void unequip() {

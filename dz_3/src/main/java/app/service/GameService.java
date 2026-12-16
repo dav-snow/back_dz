@@ -68,18 +68,24 @@ public class GameService {
     // ------------------------------------------------------ изменение персонажей
 
     @Transactional
-    public Character createCharacter(String name, String kindValue) {
+    public Character createCharacter(String name, String kindValue, Integer level) {
         String checkedName = checkName(name, "name");
         CharacterKind kind = parseCharacterKind(kindValue);
-        return characters.save(new Character(checkedName, kind));
+        int checkedLevel = level == null ? 1 : checkLevel(level);
+        Character character = new Character(checkedName, kind);
+        character.setLevel(checkedLevel);
+        return characters.save(character);
     }
 
     @Transactional
-    public Character updateCharacter(String id, String name, String kindValue) {
+    public Character updateCharacter(String id, String name, String kindValue, Integer level) {
         Character character = lockCharacter(id);
         initializeItems(character);
         String checkedName = checkName(name, "name");
         CharacterKind newKind = parseCharacterKind(kindValue);
+        if (level != null) {
+            checkLevel(level);
+        }
 
         if (newKind != character.getKind()) {
             for (GameItem item : character.getItems()) {
@@ -91,6 +97,9 @@ public class GameService {
             character.setKind(newKind);
         }
         character.setName(checkedName);
+        if (level != null) {
+            character.setLevel(level);
+        }
         return character;
     }
 
@@ -129,7 +138,7 @@ public class GameService {
             throw GameException.conflict("Слот " + slot.getWireName() + " уже занят");
         }
 
-        item.equipTo(character, slot);
+        item.equipTo(character);
         character.getItems().add(item);
         return character;
     }
@@ -188,7 +197,10 @@ public class GameService {
             throw GameException.conflict("Предмет не надет на этого персонажа");
         }
 
-        Slot slot = item.getEquippedSlot();
+        Slot slot = item.getKind().getSlot();
+        if (slot == null) {
+            throw GameException.conflict("Зелья нельзя экипировать");
+        }
         // Побочный эффект №1: персонаж-отправитель расстаётся с вещью.
         item.unequip();
         source.getItems().remove(item);
@@ -205,7 +217,7 @@ public class GameService {
         }
 
         // Побочный эффект №2: вещь переходит получателю.
-        item.equipTo(target, slot);
+        item.equipTo(target);
         target.getItems().add(item);
         return new TransferResult(source, target);
     }
@@ -401,6 +413,13 @@ public class GameService {
             throw GameException.badRequest("power должен быть от 1 до 1000");
         }
         return power;
+    }
+
+    private int checkLevel(Integer level) {
+        if (level < 1 || level > 100) {
+            throw GameException.badRequest("level должен быть от 1 до 100");
+        }
+        return level;
     }
 
     private CharacterKind parseCharacterKindOrNull(String value) {

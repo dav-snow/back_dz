@@ -34,10 +34,11 @@ class ConcurrencyIntegrationTest extends DatabaseTest {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         CountDownLatch lockHeld = new CountDownLatch(1);
         CountDownLatch releaseClassChange = new CountDownLatch(1);
+        CountDownLatch equipStarted = new CountDownLatch(1);
         try {
             Future<?> classChange = pool.submit(() -> new TransactionTemplate(transactionManager)
                     .execute(status -> {
-                        service.updateCharacter(warrior.getId().toString(), "Artur", "MAGE");
+                        service.updateCharacter(warrior.getId().toString(), "Artur", "MAGE", null);
                         lockHeld.countDown();
                         awaitQuietly(releaseClassChange);
                         return null;
@@ -46,6 +47,7 @@ class ConcurrencyIntegrationTest extends DatabaseTest {
             assertThat(lockHeld.await(5, TimeUnit.SECONDS)).isTrue();
 
             Future<Throwable> equipAttempt = pool.submit(() -> {
+                equipStarted.countDown();
                 try {
                     service.equip(warrior.getId().toString(), sword.getId().toString());
                     return null;
@@ -54,6 +56,7 @@ class ConcurrencyIntegrationTest extends DatabaseTest {
                 }
             });
 
+            assertThat(equipStarted.await(5, TimeUnit.SECONDS)).isTrue();
             // Экипировка обязана встать на блокировке строки персонажа, а не
             // проскочить со старым классом, пока транзакция смены класса открыта.
             Thread.sleep(500);
@@ -87,11 +90,12 @@ class ConcurrencyIntegrationTest extends DatabaseTest {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         CountDownLatch lockHeld = new CountDownLatch(1);
         CountDownLatch releaseClassChange = new CountDownLatch(1);
+        CountDownLatch transferStarted = new CountDownLatch(1);
         try {
             // Получателю меняют класс на MAGE, пока передача пытается отдать ему меч.
             Future<?> classChange = pool.submit(() -> new TransactionTemplate(transactionManager)
                     .execute(status -> {
-                        service.updateCharacter(target.getId().toString(), "Lancelot", "MAGE");
+                        service.updateCharacter(target.getId().toString(), "Lancelot", "MAGE", null);
                         lockHeld.countDown();
                         awaitQuietly(releaseClassChange);
                         return null;
@@ -100,6 +104,7 @@ class ConcurrencyIntegrationTest extends DatabaseTest {
             assertThat(lockHeld.await(5, TimeUnit.SECONDS)).isTrue();
 
             Future<Throwable> transferAttempt = pool.submit(() -> {
+                transferStarted.countDown();
                 try {
                     service.transferItem(
                             source.getId().toString(), sword.getId().toString(), target.getId().toString());
@@ -109,6 +114,7 @@ class ConcurrencyIntegrationTest extends DatabaseTest {
                 }
             });
 
+            assertThat(transferStarted.await(5, TimeUnit.SECONDS)).isTrue();
             Thread.sleep(500);
             assertThat(transferAttempt.isDone()).isFalse();
 

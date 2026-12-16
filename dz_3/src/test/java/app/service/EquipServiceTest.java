@@ -84,7 +84,7 @@ class EquipServiceTest {
     void rejectsBusySlot() {
         Character warrior = new Character("Artur", CharacterKind.WARRIOR);
         GameItem equipped = new GameItem("Old sword", ItemKind.SWORD, ItemRarity.COMMON, 5);
-        equipped.equipTo(warrior, Slot.WEAPON);
+        equipped.equipTo(warrior);
         warrior.getItems().add(equipped);
         GameItem newSword = new GameItem("New sword", ItemKind.SWORD, ItemRarity.RARE, 15);
         when(characters.findByIdForUpdate(warrior.getId())).thenReturn(Optional.of(warrior));
@@ -100,7 +100,7 @@ class EquipServiceTest {
         Character warrior = new Character("Artur", CharacterKind.WARRIOR);
         Character other = new Character("Lancelot", CharacterKind.WARRIOR);
         GameItem sword = new GameItem("Sword", ItemKind.SWORD, ItemRarity.COMMON, 10);
-        sword.equipTo(other, Slot.WEAPON);
+        sword.equipTo(other);
         when(characters.findByIdForUpdate(warrior.getId())).thenReturn(Optional.of(warrior));
         when(items.findByIdForUpdate(sword.getId())).thenReturn(Optional.of(sword));
 

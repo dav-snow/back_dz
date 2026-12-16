@@ -6,7 +6,6 @@ import app.domain.GameException;
 import app.domain.GameItem;
 import app.domain.ItemKind;
 import app.domain.ItemRarity;
-import app.domain.Slot;
 import app.repository.CharacterRepository;
 import app.repository.GameItemRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,7 +43,7 @@ class CharacterServiceTest {
     void createsCharacterWithTrimmedNameAndFullHp() {
         when(characters.save(any(Character.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        Character created = service.createCharacter("  Artur  ", "WARRIOR");
+        Character created = service.createCharacter("  Artur  ", "WARRIOR", null);
 
         assertThat(created.getName()).isEqualTo("Artur");
         assertThat(created.getKind()).isEqualTo(CharacterKind.WARRIOR);
@@ -53,15 +52,34 @@ class CharacterServiceTest {
     }
 
     @Test
+    void createsCharacterWithExplicitLevel() {
+        when(characters.save(any(Character.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Character created = service.createCharacter("Artur", "WARRIOR", 7);
+
+        assertThat(created.getLevel()).isEqualTo(7);
+    }
+
+    @Test
+    void rejectsLevelOutOfRange() {
+        assertThatThrownBy(() -> service.createCharacter("Artur", "WARRIOR", 0))
+                .isInstanceOf(GameException.class)
+                .hasMessageContaining("level должен быть от 1 до 100");
+        assertThatThrownBy(() -> service.createCharacter("Artur", "WARRIOR", 101))
+                .isInstanceOf(GameException.class)
+                .hasMessageContaining("level должен быть от 1 до 100");
+    }
+
+    @Test
     void rejectsBlankName() {
-        assertThatThrownBy(() -> service.createCharacter("   ", "WARRIOR"))
+        assertThatThrownBy(() -> service.createCharacter("   ", "WARRIOR", null))
                 .isInstanceOf(GameException.class)
                 .hasMessageContaining("name");
     }
 
     @Test
     void rejectsUnknownKind() {
-        assertThatThrownBy(() -> service.createCharacter("Artur", "ROBOT"))
+        assertThatThrownBy(() -> service.createCharacter("Artur", "ROBOT", null))
                 .isInstanceOf(GameException.class)
                 .hasMessageContaining("Неизвестный класс");
     }
@@ -72,21 +90,45 @@ class CharacterServiceTest {
         when(characters.findByIdForUpdate(character.getId())).thenReturn(Optional.of(character));
 
         Character updated = service.updateCharacter(
-                character.getId().toString(), "Artur the Great", "WARRIOR");
+                character.getId().toString(), "Artur the Great", "WARRIOR", null);
 
         assertThat(updated.getName()).isEqualTo("Artur the Great");
+    }
+
+    @Test
+    void updatesLevelAndKeepsItWhenFieldOmitted() {
+        Character character = new Character("Artur", CharacterKind.WARRIOR);
+        when(characters.findByIdForUpdate(character.getId())).thenReturn(Optional.of(character));
+
+        service.updateCharacter(character.getId().toString(), "Artur", "WARRIOR", 42);
+        assertThat(character.getLevel()).isEqualTo(42);
+
+        service.updateCharacter(character.getId().toString(), "Artur II", "WARRIOR", null);
+        assertThat(character.getLevel()).isEqualTo(42);
+    }
+
+    @Test
+    void rejectsInvalidLevelOnUpdate() {
+        Character character = new Character("Artur", CharacterKind.WARRIOR);
+        when(characters.findByIdForUpdate(character.getId())).thenReturn(Optional.of(character));
+
+        assertThatThrownBy(() -> service.updateCharacter(
+                character.getId().toString(), "Artur", "WARRIOR", 101))
+                .isInstanceOf(GameException.class)
+                .hasMessageContaining("level должен быть от 1 до 100");
+        assertThat(character.getLevel()).isEqualTo(1);
     }
 
     @Test
     void rejectsClassChangeWhenEquippedItemBecomesIncompatible() {
         Character warrior = new Character("Artur", CharacterKind.WARRIOR);
         GameItem sword = new GameItem("Sword", ItemKind.SWORD, ItemRarity.COMMON, 10);
-        sword.equipTo(warrior, Slot.WEAPON);
+        sword.equipTo(warrior);
         warrior.getItems().add(sword);
         when(characters.findByIdForUpdate(warrior.getId())).thenReturn(Optional.of(warrior));
 
         assertThatThrownBy(() ->
-                service.updateCharacter(warrior.getId().toString(), "Artur", "MAGE"))
+                service.updateCharacter(warrior.getId().toString(), "Artur", "MAGE", null))
                 .isInstanceOf(GameException.class)
                 .hasMessageContaining("не может использовать");
         assertThat(warrior.getKind()).isEqualTo(CharacterKind.WARRIOR);
@@ -96,7 +138,7 @@ class CharacterServiceTest {
     void deletesCharacterAndReleasesItems() {
         Character warrior = new Character("Artur", CharacterKind.WARRIOR);
         GameItem sword = new GameItem("Sword", ItemKind.SWORD, ItemRarity.COMMON, 10);
-        sword.equipTo(warrior, Slot.WEAPON);
+        sword.equipTo(warrior);
         warrior.getItems().add(sword);
         when(characters.findByIdForUpdate(warrior.getId())).thenReturn(Optional.of(warrior));
 

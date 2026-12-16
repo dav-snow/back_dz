@@ -6,7 +6,6 @@ import app.domain.GameException;
 import app.domain.GameItem;
 import app.domain.ItemKind;
 import app.domain.ItemRarity;
-import app.domain.Slot;
 import app.repository.CharacterRepository;
 import app.repository.GameItemRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,7 +45,7 @@ class TransferServiceTest {
         Character from = new Character("Artur", CharacterKind.WARRIOR);
         Character to = new Character("Lancelot", CharacterKind.WARRIOR);
         GameItem sword = new GameItem("Sword", ItemKind.SWORD, ItemRarity.COMMON, 10);
-        sword.equipTo(from, Slot.WEAPON);
+        sword.equipTo(from);
         from.getItems().add(sword);
         when(characters.findByIdForUpdate(from.getId())).thenReturn(Optional.of(from));
         when(characters.findByIdForUpdate(to.getId())).thenReturn(Optional.of(to));
@@ -92,7 +91,7 @@ class TransferServiceTest {
         Character from = new Character("Artur", CharacterKind.WARRIOR);
         Character mage = new Character("Merlin", CharacterKind.MAGE);
         GameItem sword = new GameItem("Sword", ItemKind.SWORD, ItemRarity.COMMON, 10);
-        sword.equipTo(from, Slot.WEAPON);
+        sword.equipTo(from);
         from.getItems().add(sword);
         when(characters.findByIdForUpdate(from.getId())).thenReturn(Optional.of(from));
         when(characters.findByIdForUpdate(mage.getId())).thenReturn(Optional.of(mage));
@@ -112,10 +111,10 @@ class TransferServiceTest {
         Character from = new Character("Artur", CharacterKind.WARRIOR);
         Character to = new Character("Lancelot", CharacterKind.WARRIOR);
         GameItem sword = new GameItem("Sword", ItemKind.SWORD, ItemRarity.COMMON, 10);
-        sword.equipTo(from, Slot.WEAPON);
+        sword.equipTo(from);
         from.getItems().add(sword);
         GameItem otherSword = new GameItem("Other sword", ItemKind.SWORD, ItemRarity.RARE, 15);
-        otherSword.equipTo(to, Slot.WEAPON);
+        otherSword.equipTo(to);
         to.getItems().add(otherSword);
         when(characters.findByIdForUpdate(from.getId())).thenReturn(Optional.of(from));
         when(characters.findByIdForUpdate(to.getId())).thenReturn(Optional.of(to));

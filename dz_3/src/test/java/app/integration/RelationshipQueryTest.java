@@ -1,6 +1,8 @@
 package app.integration;
 
 import app.web.dto.CharacterDetailsResponse;
+import app.web.dto.CharacterResponse;
+import app.web.dto.ItemResponse;
 import app.web.dto.ItemWithOwnerResponse;
 import org.junit.jupiter.api.Test;
 
@@ -80,5 +82,36 @@ class RelationshipQueryTest extends DatabaseTest {
         assertThat(stored.getOwner()).isNull();
         assertThat(stored.getEquippedSlot()).isNull();
         assertThat(characterRepository.findById(warrior.getId())).isEmpty();
+    }
+
+    @Test
+    void mappingEntitiesAfterTransactionUsesNoLazyQueries() {
+        var warrior = createCharacter("Artur", "WARRIOR");
+        var sword = createItem("Sword", "SWORD", "COMMON", 10);
+        equip(warrior.getId().toString(), sword.getId().toString());
+
+        var updatedCharacter = service.updateCharacter(
+                warrior.getId().toString(), "Artur II", "WARRIOR", 3);
+        QueryCounter.reset();
+        var characterBody = CharacterDetailsResponse.of(updatedCharacter);
+
+        assertThat(QueryCounter.count()).isZero();
+        assertThat(characterBody.level()).isEqualTo(3);
+        assertThat(characterBody.items()).hasSize(1);
+
+        var damaged = service.damage(warrior.getId().toString(), 20);
+        QueryCounter.reset();
+        var damagedBody = CharacterResponse.of(damaged);
+
+        assertThat(QueryCounter.count()).isZero();
+        assertThat(damagedBody.equipped()).containsKey("WEAPON");
+
+        var updatedItem = service.updateItem(
+                sword.getId().toString(), "Sharp sword", "SWORD", "RARE", 15);
+        QueryCounter.reset();
+        var itemBody = ItemResponse.of(updatedItem);
+
+        assertThat(QueryCounter.count()).isZero();
+        assertThat(itemBody.ownerName()).isEqualTo("Artur II");
     }
 }
