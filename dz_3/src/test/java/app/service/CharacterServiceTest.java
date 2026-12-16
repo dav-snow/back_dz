@@ -9,7 +9,6 @@ import app.domain.ItemRarity;
 import app.domain.Slot;
 import app.repository.CharacterRepository;
 import app.repository.GameItemRepository;
-import app.web.dto.CharacterResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -45,12 +44,12 @@ class CharacterServiceTest {
     void createsCharacterWithTrimmedNameAndFullHp() {
         when(characters.save(any(Character.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        CharacterResponse response = service.createCharacter("  Artur  ", "WARRIOR");
+        Character created = service.createCharacter("  Artur  ", "WARRIOR");
 
-        assertThat(response.name()).isEqualTo("Artur");
-        assertThat(response.kind()).isEqualTo("WARRIOR");
-        assertThat(response.hp()).isEqualTo(120);
-        assertThat(response.level()).isEqualTo(1);
+        assertThat(created.getName()).isEqualTo("Artur");
+        assertThat(created.getKind()).isEqualTo(CharacterKind.WARRIOR);
+        assertThat(created.getHp()).isEqualTo(120);
+        assertThat(created.getLevel()).isEqualTo(1);
     }
 
     @Test
@@ -70,11 +69,12 @@ class CharacterServiceTest {
     @Test
     void updatesName() {
         Character character = new Character("Artur", CharacterKind.WARRIOR);
-        when(characters.findById(character.getId())).thenReturn(Optional.of(character));
+        when(characters.findByIdForUpdate(character.getId())).thenReturn(Optional.of(character));
 
-        CharacterResponse response = service.updateCharacter(character.getId().toString(), "Artur the Great", "WARRIOR");
+        Character updated = service.updateCharacter(
+                character.getId().toString(), "Artur the Great", "WARRIOR");
 
-        assertThat(response.name()).isEqualTo("Artur the Great");
+        assertThat(updated.getName()).isEqualTo("Artur the Great");
     }
 
     @Test
@@ -83,7 +83,7 @@ class CharacterServiceTest {
         GameItem sword = new GameItem("Sword", ItemKind.SWORD, ItemRarity.COMMON, 10);
         sword.equipTo(warrior, Slot.WEAPON);
         warrior.getItems().add(sword);
-        when(characters.findById(warrior.getId())).thenReturn(Optional.of(warrior));
+        when(characters.findByIdForUpdate(warrior.getId())).thenReturn(Optional.of(warrior));
 
         assertThatThrownBy(() ->
                 service.updateCharacter(warrior.getId().toString(), "Artur", "MAGE"))
@@ -98,7 +98,7 @@ class CharacterServiceTest {
         GameItem sword = new GameItem("Sword", ItemKind.SWORD, ItemRarity.COMMON, 10);
         sword.equipTo(warrior, Slot.WEAPON);
         warrior.getItems().add(sword);
-        when(characters.findById(warrior.getId())).thenReturn(Optional.of(warrior));
+        when(characters.findByIdForUpdate(warrior.getId())).thenReturn(Optional.of(warrior));
 
         service.deleteCharacter(warrior.getId().toString());
 
@@ -111,10 +111,10 @@ class CharacterServiceTest {
         Character warrior = new Character("Artur", CharacterKind.WARRIOR);
         when(characters.findByKind(CharacterKind.WARRIOR)).thenReturn(List.of(warrior));
 
-        List<CharacterResponse> result = service.listCharacters("warrior");
+        List<Character> result = service.listCharacters("warrior");
 
         assertThat(result).hasSize(1);
-        assertThat(result.get(0).kind()).isEqualTo("WARRIOR");
+        assertThat(result.get(0).getKind()).isEqualTo(CharacterKind.WARRIOR);
     }
 
     @Test

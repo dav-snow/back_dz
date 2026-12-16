@@ -9,7 +9,6 @@ import app.domain.ItemRarity;
 import app.domain.Slot;
 import app.repository.CharacterRepository;
 import app.repository.GameItemRepository;
-import app.web.dto.CharacterResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -44,25 +43,25 @@ class EquipServiceTest {
     }
 
     @Test
-    void equipsCompatibleItemAndReturnsUpdatedCharacter() {
+    void equipsCompatibleItem() {
         Character warrior = new Character("Artur", CharacterKind.WARRIOR);
         GameItem sword = new GameItem("Sword", ItemKind.SWORD, ItemRarity.COMMON, 10);
-        when(characters.findById(warrior.getId())).thenReturn(Optional.of(warrior));
-        when(items.findById(sword.getId())).thenReturn(Optional.of(sword));
+        when(characters.findByIdForUpdate(warrior.getId())).thenReturn(Optional.of(warrior));
+        when(items.findByIdForUpdate(sword.getId())).thenReturn(Optional.of(sword));
 
-        CharacterResponse response = service.equip(warrior.getId().toString(), sword.getId().toString());
+        Character result = service.equip(warrior.getId().toString(), sword.getId().toString());
 
         assertThat(sword.getOwner()).isSameAs(warrior);
         assertThat(sword.getEquippedSlot()).isEqualTo(Slot.WEAPON);
-        assertThat(response.equipped()).containsEntry("WEAPON", sword.getId().toString());
+        assertThat(result.getItems()).containsExactly(sword);
     }
 
     @Test
     void rejectsPotion() {
         Character warrior = new Character("Artur", CharacterKind.WARRIOR);
         GameItem potion = new GameItem("Potion", ItemKind.POTION, ItemRarity.COMMON, 20);
-        when(characters.findById(warrior.getId())).thenReturn(Optional.of(warrior));
-        when(items.findById(potion.getId())).thenReturn(Optional.of(potion));
+        when(characters.findByIdForUpdate(warrior.getId())).thenReturn(Optional.of(warrior));
+        when(items.findByIdForUpdate(potion.getId())).thenReturn(Optional.of(potion));
 
         assertThatThrownBy(() -> service.equip(warrior.getId().toString(), potion.getId().toString()))
                 .isInstanceOf(GameException.class)
@@ -73,8 +72,8 @@ class EquipServiceTest {
     void rejectsIncompatibleClass() {
         Character mage = new Character("Merlin", CharacterKind.MAGE);
         GameItem sword = new GameItem("Sword", ItemKind.SWORD, ItemRarity.COMMON, 10);
-        when(characters.findById(mage.getId())).thenReturn(Optional.of(mage));
-        when(items.findById(sword.getId())).thenReturn(Optional.of(sword));
+        when(characters.findByIdForUpdate(mage.getId())).thenReturn(Optional.of(mage));
+        when(items.findByIdForUpdate(sword.getId())).thenReturn(Optional.of(sword));
 
         assertThatThrownBy(() -> service.equip(mage.getId().toString(), sword.getId().toString()))
                 .isInstanceOf(GameException.class)
@@ -88,8 +87,8 @@ class EquipServiceTest {
         equipped.equipTo(warrior, Slot.WEAPON);
         warrior.getItems().add(equipped);
         GameItem newSword = new GameItem("New sword", ItemKind.SWORD, ItemRarity.RARE, 15);
-        when(characters.findById(warrior.getId())).thenReturn(Optional.of(warrior));
-        when(items.findById(newSword.getId())).thenReturn(Optional.of(newSword));
+        when(characters.findByIdForUpdate(warrior.getId())).thenReturn(Optional.of(warrior));
+        when(items.findByIdForUpdate(newSword.getId())).thenReturn(Optional.of(newSword));
 
         assertThatThrownBy(() -> service.equip(warrior.getId().toString(), newSword.getId().toString()))
                 .isInstanceOf(GameException.class)
@@ -102,8 +101,8 @@ class EquipServiceTest {
         Character other = new Character("Lancelot", CharacterKind.WARRIOR);
         GameItem sword = new GameItem("Sword", ItemKind.SWORD, ItemRarity.COMMON, 10);
         sword.equipTo(other, Slot.WEAPON);
-        when(characters.findById(warrior.getId())).thenReturn(Optional.of(warrior));
-        when(items.findById(sword.getId())).thenReturn(Optional.of(sword));
+        when(characters.findByIdForUpdate(warrior.getId())).thenReturn(Optional.of(warrior));
+        when(items.findByIdForUpdate(sword.getId())).thenReturn(Optional.of(sword));
 
         assertThatThrownBy(() -> service.equip(warrior.getId().toString(), sword.getId().toString()))
                 .isInstanceOf(GameException.class)
@@ -112,7 +111,7 @@ class EquipServiceTest {
 
     @Test
     void reportsMissingCharacter() {
-        when(characters.findById(any())).thenReturn(Optional.empty());
+        when(characters.findByIdForUpdate(any())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.equip(UUID.randomUUID().toString(),
                 UUID.randomUUID().toString()))
@@ -123,8 +122,8 @@ class EquipServiceTest {
     @Test
     void reportsMissingItem() {
         Character warrior = new Character("Artur", CharacterKind.WARRIOR);
-        when(characters.findById(warrior.getId())).thenReturn(Optional.of(warrior));
-        when(items.findById(any())).thenReturn(Optional.empty());
+        when(characters.findByIdForUpdate(warrior.getId())).thenReturn(Optional.of(warrior));
+        when(items.findByIdForUpdate(any())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.equip(warrior.getId().toString(),
                 UUID.randomUUID().toString()))

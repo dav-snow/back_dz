@@ -43,7 +43,7 @@ public class GameItem {
     private Character owner;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "equipped_slot", length = 16)
+    @Column(name = "equipped_slot", length = 16, insertable = false, updatable = false)
     private Slot equippedSlot;
 
     @Version

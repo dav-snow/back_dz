@@ -10,11 +10,6 @@ import app.domain.Slot;
 import app.repository.CharacterRepository;
 import app.repository.GameItemRepository;
 import app.repository.GameItemSpecifications;
-import app.web.dto.CharacterDetailsResponse;
-import app.web.dto.CharacterResponse;
-import app.web.dto.ItemWithOwnerResponse;
-import app.web.dto.ItemResponse;
-import app.web.dto.TransferResponse;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,9 +17,14 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Вся предметная логика. Ничего про HTTP не знает: репозитории приходят в
- * конструктор, а транзакциями управляет Spring. Возвращаются сразу DTO, потому
- * что при open-in-view=false ленивые связи нельзя дочитывать в контроллере.
+ * Вся предметная логика. Про HTTP и DTO ничего не знает: возвращает сущности
+ * домена, репозитории приходят в конструктор, транзакциями управляет Spring.
+ *
+ * Операции, которые меняют экипировку или класс, сначала блокируют строку
+ * персонажа (SELECT ... FOR UPDATE). Оптимистичная блокировка (@Version) тут
+ * не помогает: «надеть предмет» меняет строку предмета, а не персонажа, поэтому
+ * одновременная смена класса не увидела бы конфликта версий и маг остался бы с
+ * мечом. Пессимистичная блокировка выстраивает такие операции в очередь.
  */
 @Service
 public class GameService {
@@ -40,70 +40,44 @@ public class GameService {
     // ------------------------------------------------------------------ чтение
 
     @Transactional(readOnly = true)
-    public List<CharacterResponse> listCharacters(String kindValue) {
+    public List<Character> listCharacters(String kindValue) {
         CharacterKind kind = parseCharacterKindOrNull(kindValue);
-        List<Character> found = kind == null ? characters.findAll() : characters.findByKind(kind);
-        return found.stream().map(CharacterResponse::of).toList();
+        // @EntityGraph в репозитории подгружает надетые предметы одним запросом,
+        // поэтому список можно отдавать в контроллер без риска N+1.
+        return kind == null ? characters.findAll() : characters.findByKind(kind);
     }
 
     @Transactional(readOnly = true)
-    public CharacterResponse getCharacter(String id) {
-        return CharacterResponse.of(findCharacter(id));
-    }
-
-    /**
-     * Список персонажей с деталями надетых вещей. Связь подгружается запросом с
-     * join fetch (@EntityGraph), поэтому число SQL-запросов не зависит от длины
-     * списка.
-     */
-    @Transactional(readOnly = true)
-    public List<CharacterDetailsResponse> listCharacterDetails(String kindValue) {
-        CharacterKind kind = parseCharacterKindOrNull(kindValue);
-        List<Character> found = kind == null ? characters.findAll() : characters.findByKind(kind);
-        return found.stream().map(CharacterDetailsResponse::of).toList();
+    public Character getCharacter(String id) {
+        return findCharacter(id);
     }
 
     @Transactional(readOnly = true)
-    public List<ItemResponse> listItems(String kindValue, String rarityValue, Boolean free) {
+    public List<GameItem> listItems(String kindValue, String rarityValue, Boolean free) {
         ItemKind kind = parseItemKindOrNull(kindValue);
         ItemRarity rarity = parseRarityOrNull(rarityValue);
-        return items.findAll(GameItemSpecifications.filter(kind, rarity, free))
-                .stream()
-                .map(ItemResponse::of)
-                .toList();
-    }
-
-    /**
-     * Список предметов с объектом владельца. Владелец тоже грузится join fetch'ем.
-     */
-    @Transactional(readOnly = true)
-    public List<ItemWithOwnerResponse> listItemsWithOwner(String kindValue, String rarityValue, Boolean free) {
-        ItemKind kind = parseItemKindOrNull(kindValue);
-        ItemRarity rarity = parseRarityOrNull(rarityValue);
-        return items.findAll(GameItemSpecifications.filter(kind, rarity, free))
-                .stream()
-                .map(ItemWithOwnerResponse::of)
-                .toList();
+        // Владельцы подгружаются @EntityGraph'ом в репозитории.
+        return items.findAll(GameItemSpecifications.filter(kind, rarity, free));
     }
 
     @Transactional(readOnly = true)
-    public ItemResponse getItem(String id) {
-        return ItemResponse.of(findItem(id));
+    public GameItem getItem(String id) {
+        return findItem(id);
     }
 
     // ------------------------------------------------------ изменение персонажей
 
     @Transactional
-    public CharacterResponse createCharacter(String name, String kindValue) {
+    public Character createCharacter(String name, String kindValue) {
         String checkedName = checkName(name, "name");
         CharacterKind kind = parseCharacterKind(kindValue);
-        Character character = characters.save(new Character(checkedName, kind));
-        return CharacterResponse.of(character);
+        return characters.save(new Character(checkedName, kind));
     }
 
     @Transactional
-    public CharacterResponse updateCharacter(String id, String name, String kindValue) {
-        Character character = findCharacter(id);
+    public Character updateCharacter(String id, String name, String kindValue) {
+        Character character = lockCharacter(id);
+        initializeItems(character);
         String checkedName = checkName(name, "name");
         CharacterKind newKind = parseCharacterKind(kindValue);
 
@@ -117,12 +91,13 @@ public class GameService {
             character.setKind(newKind);
         }
         character.setName(checkedName);
-        return CharacterResponse.of(character);
+        return character;
     }
 
     @Transactional
     public void deleteCharacter(String id) {
-        Character character = findCharacter(id);
+        Character character = lockCharacter(id);
+        initializeItems(character);
         // Снимаем вещи перед удалением: так они гарантированно освобождаются, а
         // внешний ключ ON DELETE SET NULL остаётся страховкой на уровне схемы.
         for (GameItem item : character.getItems()) {
@@ -134,9 +109,10 @@ public class GameService {
     // ------------------------------------------------------- предметные операции
 
     @Transactional
-    public CharacterResponse equip(String characterId, String itemId) {
-        Character character = findCharacter(characterId);
-        GameItem item = findItem(bodyItemId(itemId));
+    public Character equip(String characterId, String itemId) {
+        Character character = lockCharacter(characterId);
+        initializeItems(character);
+        GameItem item = lockItem(bodyItemId(itemId));
 
         if (!item.isFree()) {
             throw GameException.conflict("Предмет уже экипирован другим персонажем");
@@ -155,12 +131,13 @@ public class GameService {
 
         item.equipTo(character, slot);
         character.getItems().add(item);
-        return CharacterResponse.of(character);
+        return character;
     }
 
     @Transactional
-    public CharacterResponse unequip(String characterId, String slotValue) {
-        Character character = findCharacter(characterId);
+    public Character unequip(String characterId, String slotValue) {
+        Character character = lockCharacter(characterId);
+        initializeItems(character);
         Slot slot = Slot.byName(slotValue);
         if (slot == null) {
             throw GameException.badRequest("Неизвестный слот: " + slotValue);
@@ -168,27 +145,46 @@ public class GameService {
 
         GameItem item = character.equippedIn(slot)
                 .orElseThrow(() -> GameException.conflict("Слот " + slot.getWireName() + " пуст"));
+        // Блокируем предмет после персонажа — тот же порядок, что и в equip:
+        // так параллельные операции не образуют взаимную блокировку.
+        lockItem(item.getId());
         item.unequip();
         character.getItems().remove(item);
-        return CharacterResponse.of(character);
+        return character;
     }
 
     /**
      * Передача надетого предмета другому персонажу — операция сразу над двумя
-     * связанными объектами. Сначала предмет снимается с отправителя, затем
-     * проверяется получатель. Если проверка не прошла, исключение откатывает
-     * транзакцию целиком: ни один из двух персонажей не меняется.
+     * связанными объектами в одной транзакции.
+     *
+     * Предмет снимается с отправителя и изменения принудительно сбрасываются в
+     * базу (flush) до проверки получателя. Если проверка не проходит, исключение
+     * откатывает транзакцию вместе с уже отправленным UPDATE — ни один из
+     * персонажей не меняется.
      */
     @Transactional
-    public TransferResponse transferItem(String fromCharacterId, String itemId, String toCharacterId) {
-        Character source = findCharacter(fromCharacterId);
-        Character target = findCharacter(toCharacterId);
-        GameItem item = findItem(bodyItemId(itemId));
-
-        if (source.getId().equals(target.getId())) {
+    public TransferResult transferItem(String fromCharacterId, String itemId, String toCharacterId) {
+        UUID fromId = characterId(fromCharacterId);
+        UUID toId = characterId(toCharacterId);
+        if (fromId.equals(toId)) {
             throw GameException.badRequest("Нельзя передать предмет самому себе");
         }
-        if (item.getOwner() == null || !item.getOwner().getId().equals(source.getId())) {
+
+        // Блокируем обоих персонажей в порядке UUID, чтобы встречные передачи
+        // A->B и B->A не заблокировали друг друга насмерть.
+        UUID firstId = fromId.compareTo(toId) < 0 ? fromId : toId;
+        UUID secondId = firstId.equals(fromId) ? toId : fromId;
+        String firstRaw = firstId.equals(fromId) ? fromCharacterId : toCharacterId;
+        String secondRaw = secondId.equals(fromId) ? fromCharacterId : toCharacterId;
+        Character firstLocked = lockCharacter(firstId, firstRaw);
+        Character secondLocked = lockCharacter(secondId, secondRaw);
+        Character source = fromId.equals(firstId) ? firstLocked : secondLocked;
+        Character target = toId.equals(firstId) ? firstLocked : secondLocked;
+        initializeItems(source);
+        initializeItems(target);
+
+        GameItem item = lockItem(bodyItemId(itemId));
+        if (item.getOwner() == null || !item.getOwner().getId().equals(fromId)) {
             throw GameException.conflict("Предмет не надет на этого персонажа");
         }
 
@@ -196,6 +192,9 @@ public class GameService {
         // Побочный эффект №1: персонаж-отправитель расстаётся с вещью.
         item.unequip();
         source.getItems().remove(item);
+        // Реальное изменение уже ушло в базу; дальше его либо дополнит вторая
+        // половина операции, либо откатит исключение.
+        items.flush();
 
         if (!target.getKind().canUse(item.getKind())) {
             throw GameException.conflict(
@@ -208,12 +207,13 @@ public class GameService {
         // Побочный эффект №2: вещь переходит получателю.
         item.equipTo(target, slot);
         target.getItems().add(item);
-        return new TransferResponse(CharacterResponse.of(source), CharacterResponse.of(target));
+        return new TransferResult(source, target);
     }
 
     @Transactional
-    public CharacterResponse damage(String characterId, Integer amount) {
-        Character character = findCharacter(characterId);
+    public Character damage(String characterId, Integer amount) {
+        Character character = lockCharacter(characterId);
+        initializeItems(character);
         if (amount == null) {
             throw GameException.badRequest("Поле amount обязательно");
         }
@@ -224,13 +224,14 @@ public class GameService {
             throw GameException.conflict("Персонаж уже повержен");
         }
         character.takeDamage(amount);
-        return CharacterResponse.of(character);
+        return character;
     }
 
     @Transactional
-    public CharacterResponse useItem(String characterId, String itemId) {
-        Character character = findCharacter(characterId);
-        GameItem item = findItem(bodyItemId(itemId));
+    public Character useItem(String characterId, String itemId) {
+        Character character = lockCharacter(characterId);
+        initializeItems(character);
+        GameItem item = lockItem(bodyItemId(itemId));
 
         if (item.getKind() != ItemKind.POTION) {
             throw GameException.conflict("Это не зелье");
@@ -244,23 +245,22 @@ public class GameService {
 
         character.heal(item.getPower());
         items.delete(item);
-        return CharacterResponse.of(character);
+        return character;
     }
 
     // ---------------------------------------------------------- изменение вещей
 
     @Transactional
-    public ItemResponse createItem(String name, String kindValue, String rarityValue, Integer power) {
+    public GameItem createItem(String name, String kindValue, String rarityValue, Integer power) {
         String checkedName = checkName(name, "name");
         ItemKind kind = parseItemKind(kindValue);
         ItemRarity rarity = parseRarity(rarityValue);
         int checkedPower = checkPower(power);
-        GameItem item = items.save(new GameItem(checkedName, kind, rarity, checkedPower));
-        return ItemResponse.of(item);
+        return items.save(new GameItem(checkedName, kind, rarity, checkedPower));
     }
 
     @Transactional
-    public ItemResponse updateItem(String id, String name, String kindValue, String rarityValue, Integer power) {
+    public GameItem updateItem(String id, String name, String kindValue, String rarityValue, Integer power) {
         GameItem item = findItem(id);
         String checkedName = checkName(name, "name");
         ItemRarity rarity = parseRarity(rarityValue);
@@ -274,12 +274,12 @@ public class GameService {
         item.setName(checkedName);
         item.setRarity(rarity);
         item.setPower(checkedPower);
-        return ItemResponse.of(item);
+        return item;
     }
 
     @Transactional
     public void deleteItem(String id) {
-        GameItem item = findItem(id);
+        GameItem item = lockItem(id);
         if (!item.isFree()) {
             throw GameException.conflict("Нельзя удалить экипированный предмет");
         }
@@ -309,13 +309,53 @@ public class GameService {
         return findItem(id, rawId);
     }
 
-    private GameItem findItem(UUID id) {
-        return findItem(id, id.toString());
-    }
-
     private GameItem findItem(UUID id, String rawId) {
         return items.findById(id)
                 .orElseThrow(() -> GameException.notFound("Предмет не найден: " + rawId));
+    }
+
+    private Character lockCharacter(String rawId) {
+        UUID id = parsePathId(rawId);
+        if (id == null) {
+            throw GameException.notFound("Персонаж не найден: " + rawId);
+        }
+        return lockCharacter(id, rawId);
+    }
+
+    private Character lockCharacter(UUID id, String rawId) {
+        return characters.findByIdForUpdate(id)
+                .orElseThrow(() -> GameException.notFound("Персонаж не найден: " + rawId));
+    }
+
+    private GameItem lockItem(String rawId) {
+        UUID id = parsePathId(rawId);
+        if (id == null) {
+            throw GameException.notFound("Предмет не найден: " + rawId);
+        }
+        return lockItem(id, rawId);
+    }
+
+    private GameItem lockItem(UUID id) {
+        return lockItem(id, id.toString());
+    }
+
+    private GameItem lockItem(UUID id, String rawId) {
+        return items.findByIdForUpdate(id)
+                .orElseThrow(() -> GameException.notFound("Предмет не найден: " + rawId));
+    }
+
+    private void initializeItems(Character character) {
+        // Обращение к размеру ленивой коллекции внутри транзакции загружает её,
+        // чтобы контроллер мог собрать DTO уже после закрытия сессии.
+        character.getItems().size();
+    }
+
+    private UUID characterId(String rawId) {
+        UUID id = parsePathId(rawId);
+        if (id == null) {
+            throw GameException.notFound("Персонаж не найден: " + rawId);
+        }
+        return id;
     }
 
     private UUID bodyItemId(String rawId) {

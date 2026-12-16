@@ -9,7 +9,6 @@ import app.domain.ItemRarity;
 import app.domain.Slot;
 import app.repository.CharacterRepository;
 import app.repository.GameItemRepository;
-import app.web.dto.ItemResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -44,11 +43,11 @@ class ItemServiceTest {
     void createsItemWithDefaultRarity() {
         when(items.save(any(GameItem.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        ItemResponse response = service.createItem("Sword", "SWORD", null, 10);
+        GameItem created = service.createItem("Sword", "SWORD", null, 10);
 
-        assertThat(response.kind()).isEqualTo("SWORD");
-        assertThat(response.rarity()).isEqualTo("COMMON");
-        assertThat(response.equippedBy()).isNull();
+        assertThat(created.getKind()).isEqualTo(ItemKind.SWORD);
+        assertThat(created.getRarity()).isEqualTo(ItemRarity.COMMON);
+        assertThat(created.getOwner()).isNull();
     }
 
     @Test
@@ -78,11 +77,12 @@ class ItemServiceTest {
         GameItem item = new GameItem("Sword", ItemKind.SWORD, ItemRarity.COMMON, 10);
         when(items.findById(item.getId())).thenReturn(Optional.of(item));
 
-        ItemResponse response = service.updateItem(item.getId().toString(), "Sharp sword", "SWORD", "EPIC", 30);
+        GameItem updated = service.updateItem(
+                item.getId().toString(), "Sharp sword", "SWORD", "EPIC", 30);
 
-        assertThat(response.name()).isEqualTo("Sharp sword");
-        assertThat(response.rarity()).isEqualTo("EPIC");
-        assertThat(response.power()).isEqualTo(30);
+        assertThat(updated.getName()).isEqualTo("Sharp sword");
+        assertThat(updated.getRarity()).isEqualTo(ItemRarity.EPIC);
+        assertThat(updated.getPower()).isEqualTo(30);
     }
 
     @Test
@@ -101,7 +101,7 @@ class ItemServiceTest {
         Character warrior = new Character("Artur", CharacterKind.WARRIOR);
         GameItem item = new GameItem("Sword", ItemKind.SWORD, ItemRarity.COMMON, 10);
         item.equipTo(warrior, Slot.WEAPON);
-        when(items.findById(item.getId())).thenReturn(Optional.of(item));
+        when(items.findByIdForUpdate(item.getId())).thenReturn(Optional.of(item));
 
         assertThatThrownBy(() -> service.deleteItem(item.getId().toString()))
                 .isInstanceOf(GameException.class)
@@ -111,7 +111,7 @@ class ItemServiceTest {
     @Test
     void deletesFreeItem() {
         GameItem item = new GameItem("Sword", ItemKind.SWORD, ItemRarity.COMMON, 10);
-        when(items.findById(item.getId())).thenReturn(Optional.of(item));
+        when(items.findByIdForUpdate(item.getId())).thenReturn(Optional.of(item));
 
         service.deleteItem(item.getId().toString());
 

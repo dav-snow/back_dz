@@ -1,10 +1,10 @@
 package app.integration;
 
+import app.domain.Character;
+import app.domain.GameItem;
 import app.repository.CharacterRepository;
 import app.repository.GameItemRepository;
 import app.service.GameService;
-import app.web.dto.CharacterResponse;
-import app.web.dto.ItemResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -32,15 +32,15 @@ abstract class DatabaseTest {
         QueryCounter.reset();
     }
 
-    protected CharacterResponse createCharacter(String name, String kind) {
+    protected Character createCharacter(String name, String kind) {
         return service.createCharacter(name, kind);
     }
 
-    protected ItemResponse createItem(String name, String kind, String rarity, int power) {
+    protected GameItem createItem(String name, String kind, String rarity, int power) {
         return service.createItem(name, kind, rarity, power);
     }
 
-    protected CharacterResponse equip(String characterId, String itemId) {
+    protected Character equip(String characterId, String itemId) {
         return service.equip(characterId, itemId);
     }
 }

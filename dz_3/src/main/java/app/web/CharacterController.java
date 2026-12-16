@@ -1,8 +1,10 @@
 package app.web;
 
+import app.domain.Character;
 import app.service.GameService;
-import app.web.dto.CharacterRequest;
+import app.service.TransferResult;
 import app.web.dto.CharacterDetailsResponse;
+import app.web.dto.CharacterRequest;
 import app.web.dto.CharacterResponse;
 import app.web.dto.DamageRequest;
 import app.web.dto.ItemRefRequest;
@@ -24,6 +26,10 @@ import org.springframework.web.bind.annotation.RestController;
 import java.net.URI;
 import java.util.List;
 
+/**
+ * Веб-слой: принимает запросы, зовёт сервис и сам превращает сущности домена в
+ * DTO ответа. Сервис про DTO веб-слоя ничего не знает.
+ */
 @RestController
 @RequestMapping("/characters")
 public class CharacterController {
@@ -37,23 +43,26 @@ public class CharacterController {
     @GetMapping
     public List<?> list(@RequestParam(required = false) String kind,
                         @RequestParam(defaultValue = "false") boolean withItems) {
-        return withItems ? service.listCharacterDetails(kind) : service.listCharacters(kind);
+        List<Character> found = service.listCharacters(kind);
+        return withItems
+                ? found.stream().map(CharacterDetailsResponse::of).toList()
+                : found.stream().map(CharacterResponse::of).toList();
     }
 
     @GetMapping("/{id}")
     public CharacterResponse get(@PathVariable String id) {
-        return service.getCharacter(id);
+        return CharacterResponse.of(service.getCharacter(id));
     }
 
     @PostMapping
     public ResponseEntity<CharacterResponse> create(@Valid @RequestBody CharacterRequest body) {
-        CharacterResponse character = service.createCharacter(body.name(), body.kind());
+        CharacterResponse character = CharacterResponse.of(service.createCharacter(body.name(), body.kind()));
         return ResponseEntity.created(URI.create("/characters/" + character.id())).body(character);
     }
 
     @PutMapping("/{id}")
     public CharacterResponse update(@PathVariable String id, @Valid @RequestBody CharacterRequest body) {
-        return service.updateCharacter(id, body.name(), body.kind());
+        return CharacterResponse.of(service.updateCharacter(id, body.name(), body.kind()));
     }
 
     @DeleteMapping("/{id}")
@@ -66,28 +75,31 @@ public class CharacterController {
 
     @PostMapping("/{id}/equip")
     public CharacterResponse equip(@PathVariable String id, @Valid @RequestBody ItemRefRequest body) {
-        return service.equip(id, body.itemId());
+        return CharacterResponse.of(service.equip(id, body.itemId()));
     }
 
     @PostMapping("/{id}/unequip")
     public CharacterResponse unequip(@PathVariable String id, @Valid @RequestBody SlotRequest body) {
-        return service.unequip(id, body.slot());
+        return CharacterResponse.of(service.unequip(id, body.slot()));
     }
 
     @PostMapping("/{id}/use")
     public CharacterResponse use(@PathVariable String id, @Valid @RequestBody ItemRefRequest body) {
-        return service.useItem(id, body.itemId());
+        return CharacterResponse.of(service.useItem(id, body.itemId()));
     }
 
     @PostMapping("/{id}/damage")
     public CharacterResponse damage(@PathVariable String id, @Valid @RequestBody DamageRequest body) {
-        return service.damage(id, body.amount());
+        return CharacterResponse.of(service.damage(id, body.amount()));
     }
 
     // Передача надетого предмета другому персонажу — изменения сразу в двух
     // связанных объектах, в одной транзакции.
     @PostMapping("/{id}/transfer-item")
     public TransferResponse transfer(@PathVariable String id, @Valid @RequestBody TransferRequest body) {
-        return service.transferItem(id, body.itemId(), body.toCharacterId());
+        TransferResult result = service.transferItem(id, body.itemId(), body.toCharacterId());
+        return new TransferResponse(
+                CharacterResponse.of(result.from()),
+                CharacterResponse.of(result.to()));
     }
 }

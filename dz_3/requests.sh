@@ -2,7 +2,7 @@
 
 # Проверка всех операций сервиса (успешные и ошибочные сценарии).
 # Сначала собрать и запустить сервер:
-#   .tools/mvn.cmd -f dz_3/pom.xml spring-boot:run
+#   cd dz_3 && ./mvnw spring-boot:run
 # Затем в другом окне:
 #   bash dz_3/requests.sh
 
